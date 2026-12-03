@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Freebox Kerherve",
+        "description": "Adresse de la Freebox (laisse les valeurs par défaut depuis la maison).",
+        "data": {
+          "host": "Adresse",
+          "port": "Port"
+        }
+      },
+      "link": {
+        "title": "Autoriser Home Assistant sur la Freebox",
+        "description": "Clique sur Valider, puis appuie sur ✓ (flèche droite) en façade de la Freebox dans les 2 minutes pour autoriser « Home Assistant Kerherve »."
+      },
+      "devices": {
+        "title": "Appareils à contrôler",
+        "description": "Coche les appareils dont Home Assistant pourra couper et rendre l'accès Internet. Ensuite, dans Freebox OS → Paramètres → Gestion des accès → Applications → Home Assistant Kerherve, coche « Modification des réglages du contrôle parental ».",
+        "data": {
+          "macs": "Appareils"
+        }
+      }
+    },
+    "error": {
+      "link_timeout": "Pas d'appui sur ✓ en façade dans les 2 minutes. Recommence.",
+      "cannot_connect": "Impossible de joindre la Freebox ou autorisation refusée."
+    },
+    "abort": {
+      "already_configured": "Cette Freebox est déjà configurée."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Appareils à contrôler",
+        "data": {
+          "macs": "Appareils"
+        }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "internet_access": {
+        "name": "Accès Internet"
+      }
+    }
+  }
+}

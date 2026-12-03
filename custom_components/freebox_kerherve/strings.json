@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Freebox Kerherve",
+        "description": "Freebox address (keep the defaults from home).",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        }
+      },
+      "link": {
+        "title": "Authorize Home Assistant on the Freebox",
+        "description": "Click Submit, then press ✓ (right arrow) on the Freebox front panel within 2 minutes to authorize \"Home Assistant Kerherve\"."
+      },
+      "devices": {
+        "title": "Devices to control",
+        "description": "Select the devices whose Internet access Home Assistant may cut and restore. Then grant \"parental control settings\" to the app in Freebox OS → Settings → Access management → Applications.",
+        "data": {
+          "macs": "Devices"
+        }
+      }
+    },
+    "error": {
+      "link_timeout": "The ✓ button was not pressed within 2 minutes. Try again.",
+      "cannot_connect": "Cannot reach the Freebox or authorization denied."
+    },
+    "abort": {
+      "already_configured": "This Freebox is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Devices to control",
+        "data": {
+          "macs": "Devices"
+        }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "internet_access": {
+        "name": "Internet access"
+      }
+    }
+  }
+}
