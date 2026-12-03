@@ -17,11 +17,12 @@ API_VERSION = "v6"
 APP_DESC = {
     "app_id": "fr.kerherve.ha",
     "app_name": "Home Assistant Kerherve",
-    "app_version": "0.1.0",
+    "app_version": "1",  # ne jamais changer : freebox-api redemanderait l autorisation en façade
     "device_name": socket.gethostname(),
 }
 
 SCAN_INTERVAL_SECONDS = 30
+SLOW_SCAN_INTERVAL_SECONDS = 300
 # Délai laissé pour appuyer sur ✓ en façade de la Freebox.
 LINK_TIMEOUT_SECONDS = 120
 
@@ -31,3 +32,10 @@ FILTER_DESC_PREFIX = "HA Kerherve"
 
 MODE_ALLOWED = "allowed"
 MODE_DENIED = "denied"
+
+EVENT_NEW_DEVICE = "freebox_kerherve_nouvel_appareil"
+
+SERVICE_GUEST_WIFI = "wifi_invite"
+SERVICE_DOWNLOAD = "telecharger"
+SERVICE_OPEN_URL = "ouvrir_url"
+SERVICE_CHANNEL = "chaine"

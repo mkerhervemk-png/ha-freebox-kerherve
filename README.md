@@ -1,14 +1,22 @@
 # Freebox Kerherve pour Home Assistant
 
-Intégration personnalisée qui **complète** l'intégration Freebox officielle (débits, Wi-Fi, appels, redémarrage restent dans l'officielle).
-Elle ajoute un interrupteur **« Accès Internet »** par appareil choisi, via le contrôle parental de la Freebox :
+Intégration personnalisée qui **complète** l'intégration Freebox officielle (débits, températures, Wi-Fi général, appels manqués et redémarrage restent dans l'officielle). Elle ajoute tout ce que l'API Freebox OS permet en plus :
 
-- **ON** : Internet autorisé.
-- **OFF** : Internet coupé par la Freebox (règle de contrôle parental forcée sur « refusé »).
-- Les règles créées par Home Assistant portent la description « HA Kerherve — … » et sont supprimées quand on rend l'accès.
-  Une règle faite à la main dans Freebox OS n'est jamais supprimée : HA retire seulement le forçage et la règle reprend son planning.
+| Domaine | Entités / services |
+|---|---|
+| Appareils suivis (au choix) | `device_tracker` **Présence réseau** (actif tout de suite), interrupteur **Accès Internet** (contrôle parental), bouton **Allumer à distance** (Wake-on-LAN, désactivé par défaut) |
+| Réseau | capteur **Appareils connectés** (liste en attribut), événement `freebox_kerherve_nouvel_appareil` (mac, nom, fabricant) |
+| Wi-Fi | capteur **Appareils en Wi-Fi** (par bande), interrupteur **Planning Wi-Fi**, bouton **Associer en WPS**, service `freebox_kerherve.wifi_invite` (clé invité temporaire, renvoie la clé), capteur **Clés Wi-Fi invité** |
+| Freebox Player | lecteur média : chaînes par nom (« Gulli »), volume, muet, lecture/pause ; services `freebox_kerherve.chaine` et `freebox_kerherve.ouvrir_url` |
+| Box (Ultra) | interrupteur **Bandeau LED**, luminosité écran et bandeau, **Animation du bandeau** |
+| Partages et pare-feu | interrupteurs **Samba**, **FTP**, **UPnP**, **DMZ**, une par **redirection de port** |
+| Connexion | état, IPv4 publique, type (FTTH), débits max |
+| Téléphone | bouton **Marquer les appels comme lus** |
+| Téléchargements | téléchargements actifs, débit, service `freebox_kerherve.telecharger` |
 
-L'interrupteur se range dans l'appareil déjà créé par la Freebox officielle (même adresse MAC), par exemple `switch.pc_fix_iwan_acces_internet`.
+Accès Internet : **ON** = autorisé, **OFF** = coupé par la Freebox. Les règles créées par Home Assistant portent la description « HA Kerherve — … » et sont supprimées quand on rend l'accès ; une règle faite à la main dans Freebox OS n'est jamais supprimée (HA retire seulement le forçage).
+
+Les entités par appareil se rangent dans l'appareil déjà créé par la Freebox officielle (même adresse MAC), par exemple `switch.pc_fix_iwan_acces_internet`. Une fonction que la box ou les droits de l'application ne permettent pas n'est simplement pas créée.
 
 ## Installation
 
@@ -16,8 +24,8 @@ L'interrupteur se range dans l'appareil déjà créé par la Freebox officielle 
 2. Redémarrer Home Assistant.
 3. Paramètres → Appareils et services → Ajouter une intégration → **Freebox Kerherve**.
 4. Garder `mafreebox.freebox.fr` / `443`, cliquer **Valider**, puis appuyer sur **✓** en façade de la Freebox dans les 2 minutes.
-5. Cocher les appareils à contrôler (modifiable ensuite dans **Configurer**).
-6. **Freebox OS → Paramètres de la Freebox → Gestion des accès → Applications → Home Assistant Kerherve** : cocher **« Modification des réglages du contrôle parental »**.
+5. Cocher les appareils à suivre (modifiable ensuite dans **Configurer**).
+6. **Freebox OS → Paramètres de la Freebox → Gestion des accès → Applications → Home Assistant Kerherve** : cocher tous les droits : **contrôle parental**, **modification des réglages de la Freebox**, **contrôle du Freebox Player**, **accès aux appels**, **gestionnaire de téléchargements**. Puis recharger l'intégration.
 
 ## Dépannage
 

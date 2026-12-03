@@ -14,8 +14,8 @@
         "description": "Click Submit, then press ✓ (right arrow) on the Freebox front panel within 2 minutes to authorize \"Home Assistant Kerherve\"."
       },
       "devices": {
-        "title": "Devices to control",
-        "description": "Select the devices whose Internet access Home Assistant may cut and restore. Then grant \"parental control settings\" to the app in Freebox OS → Settings → Access management → Applications.",
+        "title": "Tracked devices",
+        "description": "Select the devices to track: network presence, Internet access (cut / restore) and wake on LAN. Then grant all permissions to the app in Freebox OS → Settings → Access management → Applications.",
         "data": {
           "macs": "Devices"
         }
@@ -32,7 +32,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Devices to control",
+        "title": "Tracked devices",
         "data": {
           "macs": "Devices"
         }
@@ -43,6 +43,139 @@
     "switch": {
       "internet_access": {
         "name": "Internet access"
+      },
+      "led_strip": {
+        "name": "LED strip"
+      },
+      "samba": {
+        "name": "Windows file sharing (Samba)"
+      },
+      "ftp": {
+        "name": "FTP server"
+      },
+      "upnpav": {
+        "name": "UPnP media server"
+      },
+      "dmz": {
+        "name": "DMZ"
+      },
+      "wifi_planning": {
+        "name": "Wi-Fi schedule"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Network presence"
+      }
+    },
+    "button": {
+      "wake": {
+        "name": "Wake on LAN"
+      },
+      "calls_read": {
+        "name": "Mark calls as read"
+      },
+      "wps": {
+        "name": "WPS pairing"
+      }
+    },
+    "number": {
+      "lcd_brightness": {
+        "name": "Screen brightness"
+      },
+      "led_brightness": {
+        "name": "LED strip brightness"
+      }
+    },
+    "select": {
+      "led_animation": {
+        "name": "LED strip animation"
+      }
+    },
+    "sensor": {
+      "connected_devices": {
+        "name": "Connected devices"
+      },
+      "wifi_stations": {
+        "name": "Wi-Fi devices"
+      },
+      "downloads_active": {
+        "name": "Active downloads"
+      },
+      "download_rate": {
+        "name": "Download rate"
+      },
+      "connection_state": {
+        "name": "Connection state"
+      },
+      "public_ipv4": {
+        "name": "Public IPv4"
+      },
+      "connection_media": {
+        "name": "Connection type"
+      },
+      "bandwidth_down": {
+        "name": "Max download bandwidth"
+      },
+      "bandwidth_up": {
+        "name": "Max upload bandwidth"
+      },
+      "guest_keys": {
+        "name": "Guest Wi-Fi keys"
+      }
+    }
+  },
+  "services": {
+    "wifi_invite": {
+      "name": "Guest Wi-Fi",
+      "description": "Creates a temporary guest Wi-Fi key (guest access must be enabled in Freebox OS). Returns the key.",
+      "fields": {
+        "duree_heures": {
+          "name": "Duration (hours)",
+          "description": "Key validity."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Label shown in Freebox OS."
+        },
+        "acces": {
+          "name": "Access",
+          "description": "net_only = Internet only, full = local network too."
+        },
+        "utilisations_max": {
+          "name": "Max uses",
+          "description": "0 = unlimited."
+        }
+      }
+    },
+    "telecharger": {
+      "name": "Download",
+      "description": "Adds a download (HTTP, FTP or magnet link) to the Freebox download manager.",
+      "fields": {
+        "url": {
+          "name": "Link",
+          "description": "File address."
+        }
+      }
+    },
+    "ouvrir_url": {
+      "name": "Open on Player",
+      "description": "Opens an address on the Freebox Player.",
+      "fields": {
+        "url": {
+          "name": "Address",
+          "description": "E.g. tv:?channel=1 or a video link."
+        }
+      }
+    },
+    "chaine": {
+      "name": "Change channel",
+      "description": "Tunes the Freebox Player to a channel by name (\"Gulli\") or number (\"1\").",
+      "fields": {
+        "chaine": {
+          "name": "Channel",
+          "description": "Name or number."
+        }
       }
     }
   }

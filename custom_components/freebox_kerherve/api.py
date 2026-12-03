@@ -1,11 +1,13 @@
-"""Accès à la Freebox : connexion, appareils du réseau, contrôle parental."""
+"""Accès à la Freebox : connexion et appels de l'API Freebox OS."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
+import string
 from pathlib import Path
-from typing import Any
+from typing import Any, Awaitable
 
 from freebox_api import Freepybox
 
@@ -51,6 +53,16 @@ def host_label(host: dict[str, Any]) -> str:
     return name or host_mac(host) or "Appareil inconnu"
 
 
+def host_ipv4(host: dict[str, Any]) -> str | None:
+    for l3 in host.get("l3connectivities") or []:
+        if l3.get("af") == "ipv4" and l3.get("active"):
+            return l3.get("addr")
+    for l3 in host.get("l3connectivities") or []:
+        if l3.get("af") == "ipv4":
+            return l3.get("addr")
+    return None
+
+
 class FreeboxKerherveApi:
     """Petite couche au-dessus de freebox-api."""
 
@@ -85,6 +97,17 @@ class FreeboxKerherveApi:
             raise RuntimeError("Session Freebox non ouverte")
         return self._fbx
 
+    @staticmethod
+    async def safe(call: Awaitable[Any], what: str) -> Any:
+        """Appel tolérant : une fonction absente ou non autorisée ne bloque rien."""
+        try:
+            return await call
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Freebox Kerherve : %s indisponible (%s)", what, err)
+            return None
+
+    # --- Réseau local -------------------------------------------------------
+
     async def async_get_hosts(self) -> dict[str, dict[str, Any]]:
         """Appareils connus du réseau local, indexés par adresse MAC."""
         hosts = await self.fbx.lan.get_hosts_list("pub") or []
@@ -95,13 +118,18 @@ class FreeboxKerherveApi:
                 out[mac] = host
         return out
 
+    async def async_wake(self, mac: str) -> None:
+        await self.fbx.lan.wake_lan_host({"mac": mac.lower(), "password": ""})
+
+    # --- Contrôle parental ----------------------------------------------------
+
     async def async_get_filters(self) -> list[dict[str, Any]]:
         return await self.fbx.parental.get_parental_filters() or []
 
     @staticmethod
     def filter_for_mac(filters: list[dict[str, Any]], mac: str) -> dict[str, Any] | None:
         mac = normalize_mac(mac)
-        for flt in filters:
+        for flt in filters or []:
             if mac in {normalize_mac(m) for m in flt.get("macs") or []}:
                 return flt
         return None
@@ -136,3 +164,50 @@ class FreeboxKerherveApi:
         await self.fbx.parental.edit_parental_filter(
             flt["id"], {"forced": True, "forced_mode": MODE_DENIED}
         )
+
+    # --- Wi-Fi ----------------------------------------------------------------
+
+    async def async_get_stations(self) -> dict[str, int] | None:
+        """Nombre d'appareils Wi-Fi associés, par bande (2d4g, 5g, 6g…)."""
+        aps = await self.safe(self.fbx.wifi.get_ap_list(), "points d'accès Wi-Fi")
+        if aps is None:
+            return None
+        out: dict[str, int] = {}
+        for ap in aps:
+            band = ((ap.get("config") or {}).get("band")) or str(ap.get("id"))
+            stations = await self.safe(self.fbx.wifi.get_station_list(ap["id"]), "stations Wi-Fi") or []
+            out[band] = out.get(band, 0) + sum(1 for s in stations if s.get("state") == "associated")
+        return out
+
+    async def async_create_guest_key(
+        self, description: str, duration_s: int, access: str, max_use: int
+    ) -> dict[str, Any]:
+        """Wi-Fi invité : crée une clé temporaire (l'accès invité doit être actif)."""
+        alphabet = string.ascii_letters + string.digits
+        key = "".join(secrets.choice(alphabet) for _ in range(12))
+        params = {
+            "description": description[:40],
+            "key": key,
+            "duration": int(duration_s),
+            "access_type": access,
+            "max_use_count": int(max_use),
+        }
+        result = await self.fbx.wifi.create_wifi_custom_key({"params": params})
+        return {"cle": key, "duree_s": int(duration_s), "acces": access, "resultat": result}
+
+    # --- Player ---------------------------------------------------------------
+
+    async def async_get_tv_channels(self) -> dict[str, dict[str, Any]]:
+        """Chaînes du bouquet par défaut : nom -> {number, uuid}."""
+        bouquet = await self.safe(self.fbx.tv.get_tv_default_bouquet_channels(), "bouquet TV") or []
+        names = await self.safe(self.fbx.tv.get_tv_channels(), "chaînes TV") or {}
+        out: dict[str, dict[str, Any]] = {}
+        for ch in bouquet:
+            if not ch.get("available", True):
+                continue
+            info = names.get(ch.get("uuid")) or {}
+            name = info.get("name") or info.get("short_name")
+            number = ch.get("number")
+            if name and number is not None and name not in out:
+                out[name] = {"number": number, "uuid": ch.get("uuid")}
+        return dict(sorted(out.items(), key=lambda kv: kv[1]["number"]))

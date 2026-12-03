@@ -1,0 +1,46 @@
+wifi_invite:
+  fields:
+    duree_heures:
+      default: 4
+      selector:
+        number:
+          min: 0.5
+          max: 720
+          step: 0.5
+          unit_of_measurement: h
+    description:
+      default: Invités
+      selector:
+        text:
+    acces:
+      default: net_only
+      selector:
+        select:
+          options:
+            - net_only
+            - full
+    utilisations_max:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100
+telecharger:
+  fields:
+    url:
+      required: true
+      selector:
+        text:
+ouvrir_url:
+  fields:
+    url:
+      required: true
+      selector:
+        text:
+chaine:
+  fields:
+    chaine:
+      required: true
+      example: Gulli
+      selector:
+        text:

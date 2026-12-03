@@ -14,8 +14,8 @@
         "description": "Clique sur Valider, puis appuie sur ✓ (flèche droite) en façade de la Freebox dans les 2 minutes pour autoriser « Home Assistant Kerherve »."
       },
       "devices": {
-        "title": "Appareils à contrôler",
-        "description": "Coche les appareils dont Home Assistant pourra couper et rendre l'accès Internet. Ensuite, dans Freebox OS → Paramètres → Gestion des accès → Applications → Home Assistant Kerherve, coche « Modification des réglages du contrôle parental ».",
+        "title": "Appareils suivis",
+        "description": "Coche les appareils à suivre : présence réseau, accès Internet (couper / rendre) et allumage à distance. Ensuite, dans Freebox OS → Paramètres → Gestion des accès → Applications → Home Assistant Kerherve, coche tous les droits (contrôle parental, réglages, Player, appels, téléchargements).",
         "data": {
           "macs": "Appareils"
         }
@@ -32,7 +32,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Appareils à contrôler",
+        "title": "Appareils suivis",
         "data": {
           "macs": "Appareils"
         }
@@ -43,6 +43,139 @@
     "switch": {
       "internet_access": {
         "name": "Accès Internet"
+      },
+      "led_strip": {
+        "name": "Bandeau LED"
+      },
+      "samba": {
+        "name": "Partage de fichiers Windows (Samba)"
+      },
+      "ftp": {
+        "name": "Serveur FTP"
+      },
+      "upnpav": {
+        "name": "Serveur multimédia UPnP"
+      },
+      "dmz": {
+        "name": "DMZ"
+      },
+      "wifi_planning": {
+        "name": "Planning Wi-Fi"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Présence réseau"
+      }
+    },
+    "button": {
+      "wake": {
+        "name": "Allumer à distance"
+      },
+      "calls_read": {
+        "name": "Marquer les appels comme lus"
+      },
+      "wps": {
+        "name": "Associer en WPS"
+      }
+    },
+    "number": {
+      "lcd_brightness": {
+        "name": "Luminosité de l'écran"
+      },
+      "led_brightness": {
+        "name": "Luminosité du bandeau LED"
+      }
+    },
+    "select": {
+      "led_animation": {
+        "name": "Animation du bandeau LED"
+      }
+    },
+    "sensor": {
+      "connected_devices": {
+        "name": "Appareils connectés"
+      },
+      "wifi_stations": {
+        "name": "Appareils en Wi-Fi"
+      },
+      "downloads_active": {
+        "name": "Téléchargements actifs"
+      },
+      "download_rate": {
+        "name": "Débit des téléchargements"
+      },
+      "connection_state": {
+        "name": "État de la connexion"
+      },
+      "public_ipv4": {
+        "name": "Adresse IPv4 publique"
+      },
+      "connection_media": {
+        "name": "Type de connexion"
+      },
+      "bandwidth_down": {
+        "name": "Débit max descendant"
+      },
+      "bandwidth_up": {
+        "name": "Débit max montant"
+      },
+      "guest_keys": {
+        "name": "Clés Wi-Fi invité"
+      }
+    }
+  },
+  "services": {
+    "wifi_invite": {
+      "name": "Wi-Fi invité",
+      "description": "Crée une clé Wi-Fi invité temporaire (l'accès invité doit être activé dans Freebox OS). Renvoie la clé.",
+      "fields": {
+        "duree_heures": {
+          "name": "Durée (heures)",
+          "description": "Validité de la clé."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Nom affiché dans Freebox OS."
+        },
+        "acces": {
+          "name": "Accès",
+          "description": "net_only = Internet seulement, full = réseau local aussi."
+        },
+        "utilisations_max": {
+          "name": "Utilisations max",
+          "description": "0 = illimité."
+        }
+      }
+    },
+    "telecharger": {
+      "name": "Télécharger",
+      "description": "Ajoute un téléchargement (lien HTTP, FTP ou magnet) au gestionnaire de la Freebox.",
+      "fields": {
+        "url": {
+          "name": "Lien",
+          "description": "Adresse du fichier."
+        }
+      }
+    },
+    "ouvrir_url": {
+      "name": "Ouvrir sur le Player",
+      "description": "Ouvre une adresse sur le Freebox Player.",
+      "fields": {
+        "url": {
+          "name": "Adresse",
+          "description": "Ex. tv:?channel=1 ou un lien vidéo."
+        }
+      }
+    },
+    "chaine": {
+      "name": "Changer de chaîne",
+      "description": "Met une chaîne sur le Freebox Player, par nom (« Gulli ») ou numéro (« 1 »).",
+      "fields": {
+        "chaine": {
+          "name": "Chaîne",
+          "description": "Nom ou numéro."
+        }
       }
     }
   }

@@ -95,8 +95,8 @@ class FreeboxKerherveOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data={CONF_MACS: user_input.get(CONF_MACS, [])})
-        coordinator = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
-        hosts = (coordinator.data or {}).get("hosts", {}) if coordinator else {}
+        runtime = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+        hosts = (runtime.fast.data or {}).get("hosts", {}) if runtime else {}
         current = list(self.config_entry.options.get(CONF_MACS, []))
         choices = _device_choices(hosts)
         for mac in current:  # garder les appareils choisis même hors liste
