@@ -1,16 +1,33 @@
 # Freebox Kerherve pour Home Assistant
 
-Ce dépôt documente la configuration de l’intégration **Freebox** incluse dans Home Assistant. Elle permet notamment de suivre les débits, les températures et les appareils connectés. Les entités disponibles dépendent du modèle.
+Intégration personnalisée qui **complète** l'intégration Freebox officielle (débits, températures, Wi-Fi général, appels manqués et redémarrage restent dans l'officielle). Elle ajoute tout ce que l'API Freebox OS permet en plus :
 
-## Connecter la Freebox
+| Domaine | Entités / services |
+|---|---|
+| Appareils suivis (au choix) | `device_tracker` **Présence réseau** (actif tout de suite), interrupteur **Accès Internet** (contrôle parental), bouton **Allumer à distance** (Wake-on-LAN, désactivé par défaut) |
+| Réseau | capteur **Appareils connectés** (liste en attribut), événement `freebox_kerherve_nouvel_appareil` (mac, nom, fabricant) |
+| Wi-Fi | capteur **Appareils en Wi-Fi** (par bande), interrupteur **Planning Wi-Fi**, bouton **Associer en WPS**, service `freebox_kerherve.wifi_invite` (clé invité temporaire, renvoie la clé), capteur **Clés Wi-Fi invité** |
+| Freebox Player | lecteur média : chaînes par nom (« Gulli »), volume, muet, lecture/pause ; services `freebox_kerherve.chaine` et `freebox_kerherve.ouvrir_url` |
+| Box (Ultra) | interrupteur **Bandeau LED**, luminosité écran et bandeau, **Animation du bandeau** |
+| Partages et pare-feu | interrupteurs **Samba**, **FTP**, **UPnP**, **DMZ**, une par **redirection de port** |
+| Connexion | état, IPv4 publique, type (FTTH), débits max |
+| Téléphone | bouton **Marquer les appels comme lus** |
+| Téléchargements | téléchargements actifs, débit, service `freebox_kerherve.telecharger` |
 
-1. Dans Freebox OS, autorise les nouvelles demandes d’association, puis suis les prérequis de la [documentation Freebox de Home Assistant](https://www.home-assistant.io/integrations/freebox/#initial-setup).
-2. Dans Home Assistant, ouvre **Paramètres → Appareils et services**. Configure la Freebox si elle a été détectée. Sinon, choisis **Ajouter une intégration → Freebox**.
-3. Depuis le réseau local, essaie `mafreebox.freebox.fr` sur le port `443` si l’assistant demande une adresse. Vérifie que Home Assistant peut joindre la box.
-4. Valide la demande d’association sur la façade de la Freebox. Une fois l’ajout terminé, ouvre l’intégration pour consulter les entités détectées.
+Accès Internet : **ON** = autorisé, **OFF** = coupé par la Freebox. Les règles créées par Home Assistant portent la description « HA Kerherve — … » et sont supprimées quand on rend l'accès ; une règle faite à la main dans Freebox OS n'est jamais supprimée (HA retire seulement le forçage).
+
+Les entités par appareil se rangent dans l'appareil déjà créé par la Freebox officielle (même adresse MAC), par exemple `switch.pc_fix_iwan_acces_internet`. Une fonction que la box ou les droits de l'application ne permettent pas n'est simplement pas créée.
+
+## Installation
+
+1. Marketplace (ex-HACS) → ⋮ → Dépôts personnalisés → `https://github.com/mkerhervemk-png/ha-freebox-kerherve`, catégorie **Intégration** → Télécharger.
+2. Redémarrer Home Assistant.
+3. Paramètres → Appareils et services → Ajouter une intégration → **Freebox Kerherve**.
+4. Garder `mafreebox.freebox.fr` / `443`, cliquer **Valider**, puis appuyer sur **✓** en façade de la Freebox dans les 2 minutes.
+5. Cocher les appareils à suivre (modifiable ensuite dans **Configurer**).
+6. **Freebox OS → Paramètres de la Freebox → Gestion des accès → Applications → Home Assistant Kerherve** : cocher tous les droits : **contrôle parental**, **modification des réglages de la Freebox**, **contrôle du Freebox Player**, **accès aux appels**, **gestionnaire de téléchargements**. Puis recharger l'intégration.
 
 ## Dépannage
 
-- Si la demande d’association n’apparaît pas sur la box, vérifie le réglage d’association dans Freebox OS et recommence l’ajout.
-- Si l’adresse locale ne répond pas, vérifie le réseau de Home Assistant et consulte les paramètres de connexion dans la [documentation officielle](https://www.home-assistant.io/integrations/freebox/#configuration).
-- Pour utiliser la commande Wi-Fi ou redémarrer la box depuis Home Assistant, autorise la modification des réglages dans **Freebox OS → Paramètres de la Freebox → Gestion des accès → Applications**.
+- Interrupteurs indisponibles avec « Droit contrôle parental manquant » dans le journal : refaire l'étape 6.
+- Appareil absent de la liste : il doit avoir été vu au moins une fois par la Freebox (allumé et connecté).
