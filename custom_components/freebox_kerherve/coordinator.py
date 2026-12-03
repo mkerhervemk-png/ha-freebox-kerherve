@@ -31,6 +31,7 @@ class FreeboxKerherveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.api = api
         self.player_id: int | None = None
         self._known_macs: set[str] | None = None
+        self._perm_warned = False
 
     async def _async_update_data(self) -> dict[str, Any]:
         api = self.api
@@ -39,15 +40,21 @@ class FreeboxKerherveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except HttpRequestError as err:
             raise UpdateFailed(f"Freebox injoignable : {err}") from err
         try:
-            filters = await api.async_get_filters()
+            controls = await api.async_get_network_controls()
+            self._perm_warned = False
         except InsufficientPermissionsError:
-            _LOGGER.warning(
-                "Droit « contrôle parental » manquant : Freebox OS → Paramètres → "
-                "Gestion des accès → Applications → Home Assistant Kerherve"
-            )
-            filters = None
-        except HttpRequestError:
-            filters = None
+            if not self._perm_warned:
+                _LOGGER.warning(
+                    "Droit « contrôle parental / profils » manquant : Freebox OS → Paramètres → "
+                    "Gestion des accès → Applications → Home Assistant Kerherve"
+                )
+                self._perm_warned = True
+            controls = None
+        except HttpRequestError as err:
+            if not self._perm_warned:
+                _LOGGER.warning("Profils Freebox illisibles : %s", err)
+                self._perm_warned = True
+            controls = None
 
         self._detect_new_devices(hosts)
 
@@ -58,7 +65,7 @@ class FreeboxKerherveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         return {
             "hosts": hosts,
-            "filters": filters,
+            "controls": controls,
             "stations": await api.async_get_stations(),
             "downloads": await api.safe(api.fbx.download.get_download_stats(), "téléchargements"),
             "player_status": player_status,

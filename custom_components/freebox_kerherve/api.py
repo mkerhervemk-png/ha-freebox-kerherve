@@ -121,49 +121,74 @@ class FreeboxKerherveApi:
     async def async_wake(self, mac: str) -> None:
         await self.fbx.lan.wake_lan_host({"mac": mac.lower(), "password": ""})
 
-    # --- Contrôle parental ----------------------------------------------------
+    # --- Contrôle d'accès par profils (API v8+, remplace le contrôle parental) ---
 
-    async def async_get_filters(self) -> list[dict[str, Any]]:
-        return await self.fbx.parental.get_parental_filters() or []
+    async def async_get_network_controls(self) -> list[dict[str, Any]]:
+        """Profils Freebox avec leur contrôle réseau (macs, override, current_mode)."""
+        access = self.fbx._access  # noqa: SLF001 - pas de module « profile » dans freebox-api
+        profiles = await access.get("profile/") or []
+        controls = await access.get("network_control/") or []
+        names = {p.get("id"): p.get("name") for p in profiles}
+        out = []
+        for nc in controls:
+            item = dict(nc)
+            item["name"] = names.get(nc.get("profile_id")) or f"Profil {nc.get('profile_id')}"
+            out.append(item)
+        known = {nc.get("profile_id") for nc in controls}
+        for pid, name in names.items():  # profil sans contrôle réseau encore créé
+            if pid not in known:
+                out.append({"profile_id": pid, "name": name, "macs": [], "current_mode": MODE_ALLOWED,
+                            "rule_mode": MODE_ALLOWED, "override": False})
+        return out
 
     @staticmethod
-    def filter_for_mac(filters: list[dict[str, Any]], mac: str) -> dict[str, Any] | None:
+    def control_for_mac(controls: list[dict[str, Any]], mac: str) -> dict[str, Any] | None:
         mac = normalize_mac(mac)
-        for flt in filters or []:
-            if mac in {normalize_mac(m) for m in flt.get("macs") or []}:
-                return flt
+        for nc in controls or []:
+            if mac in {normalize_mac(m) for m in nc.get("macs") or []}:
+                return nc
         return None
+
+    async def async_set_profile_internet(self, profile_id: int, allowed: bool, rule_mode: str | None = None) -> None:
+        """Coupe (forçage « refusé ») ou rend (retour aux règles, ou forçage « autorisé »)."""
+        access = self.fbx._access  # noqa: SLF001
+        if not allowed:
+            data = {"override": True, "override_mode": MODE_DENIED, "override_until": 0}
+        elif rule_mode in (None, MODE_ALLOWED):
+            data = {"override": False, "override_mode": MODE_ALLOWED}
+        else:  # le planning dirait « refusé » : on force l'autorisation
+            data = {"override": True, "override_mode": MODE_ALLOWED, "override_until": 0}
+        await access.put(f"network_control/{int(profile_id)}", data)
 
     async def async_set_internet(self, mac: str, label: str, allowed: bool) -> None:
         """Coupe ou rend l'accès Internet d'un appareil.
 
-        Couper : règle forcée « refusé » (créée si besoin, marquée HA Kerherve).
-        Rendre : la règle créée par HA est supprimée ; une règle faite dans
-        Freebox OS repasse simplement sur son planning (forçage retiré).
+        Appareil déjà rangé dans un profil Freebox (ex. « Iwan ») : c'est ce profil
+        qui est coupé ou rendu. Sinon, couper crée un profil « HA Kerherve — … »
+        pour cet appareil seul ; le rendre supprime ce profil.
         """
-        filters = await self.async_get_filters()
-        flt = self.filter_for_mac(filters, mac)
-        ours = flt is not None and str(flt.get("desc") or "").startswith(FILTER_DESC_PREFIX)
+        access = self.fbx._access  # noqa: SLF001
+        controls = await self.async_get_network_controls()
+        nc = self.control_for_mac(controls, mac)
+        ours = nc is not None and str(nc.get("name") or "").startswith(FILTER_DESC_PREFIX)
         if allowed:
-            if flt is None:
+            if nc is None:
                 return
-            if ours and len(flt.get("macs") or []) == 1:
-                await self.fbx.parental.delete_parental_filter(flt["id"])
+            if ours and len(nc.get("macs") or []) <= 1:
+                await access.delete(f"profile/{int(nc['profile_id'])}")
             else:
-                await self.fbx.parental.edit_parental_filter(
-                    flt["id"], {"forced": False, "forced_mode": MODE_ALLOWED}
-                )
+                await self.async_set_profile_internet(nc["profile_id"], True, nc.get("rule_mode"))
             return
-        if flt is None:
-            flt = await self.fbx.parental.create_parental_filter(
-                {
-                    "macs": [mac.lower()],
-                    "desc": f"{FILTER_DESC_PREFIX} — {label}"[:64],
-                }
+        if nc is None:
+            prof = await access.post(
+                "profile/",
+                {"name": f"{FILTER_DESC_PREFIX} — {label}"[:40], "url": "/resources/images/profile/profile_01.png"},
             )
-        await self.fbx.parental.edit_parental_filter(
-            flt["id"], {"forced": True, "forced_mode": MODE_DENIED}
-        )
+            pid = int(prof["id"])
+            data = {"macs": [mac.upper()], "override": True, "override_mode": MODE_DENIED, "override_until": 0}
+            await access.put(f"network_control/{pid}", data)
+            return
+        await self.async_set_profile_internet(nc["profile_id"], False)
 
     # --- Wi-Fi ----------------------------------------------------------------
 
