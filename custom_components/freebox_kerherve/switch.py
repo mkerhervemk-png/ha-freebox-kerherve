@@ -12,7 +12,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import FreeboxKerherveApi, host_label, normalize_mac
-from .const import CONF_MACS, DOMAIN, MODE_DENIED
+from .const import CONF_MACS, DOMAIN, FILTER_DESC_PREFIX, MODE_DENIED
 from .entity import KerherveEntity, host_device
 
 
@@ -49,6 +49,9 @@ async def async_setup_entry(
         InternetAccessSwitch(data.fast, entry, normalize_mac(m))
         for m in entry.options.get(CONF_MACS, [])
     ]
+    for nc in (data.fast.data or {}).get("controls") or []:
+        if not str(nc.get("name") or "").startswith(FILTER_DESC_PREFIX):
+            entities.append(ProfileInternetSwitch(data.fast, entry, nc))
     slow = data.slow.data or {}
     for desc in SETTING_SWITCHES:
         section = slow.get(desc.section)
@@ -76,28 +79,29 @@ class InternetAccessSwitch(KerherveEntity, SwitchEntity):
         return self.data.get("hosts", {}).get(self._mac, {})
 
     @property
-    def _filter(self) -> dict[str, Any] | None:
-        return FreeboxKerherveApi.filter_for_mac(self.data.get("filters") or [], self._mac)
+    def _control(self) -> dict[str, Any] | None:
+        return FreeboxKerherveApi.control_for_mac(self.data.get("controls") or [], self._mac)
 
     @property
     def available(self) -> bool:
-        return super().available and self.data.get("filters") is not None
+        return super().available and self.data.get("controls") is not None
 
     @property
     def is_on(self) -> bool:
-        flt = self._filter
-        return flt is None or flt.get("filter_state") != MODE_DENIED
+        nc = self._control
+        return nc is None or nc.get("current_mode") != MODE_DENIED
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        flt = self._filter or {}
+        nc = self._control or {}
         return {
             "mac": self._mac,
             "appareil": host_label(self._host) if self._host else None,
             "connecte": bool(self._host.get("active")),
-            "regle": flt.get("desc"),
-            "etat_regle": flt.get("filter_state"),
-            "mode_regle": flt.get("scheduling_mode"),
+            "profil": nc.get("name"),
+            "mode": nc.get("current_mode"),
+            "mode_planning": nc.get("rule_mode"),
+            "force": nc.get("override"),
         }
 
     async def _set(self, allowed: bool) -> None:
@@ -164,6 +168,54 @@ class RedirectionSwitch(KerherveEntity, SwitchEntity):
 
     async def _set(self, value: bool) -> None:
         await self.coordinator.api.fbx.fw.edit_port_forwarding_configuration(self._id, {"enabled": value})
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set(False)
+
+
+class ProfileInternetSwitch(KerherveEntity, SwitchEntity):
+    """Accès Internet d'un profil Freebox (ex. « Iwan ») : ON autorisé, OFF coupé."""
+
+    _attr_icon = "mdi:account-lock-open"
+
+    def __init__(self, coordinator, entry: ConfigEntry, nc: dict[str, Any]) -> None:
+        super().__init__(coordinator, entry, f"profile_internet:{nc['profile_id']}")
+        self._attr_translation_key = None
+        self._pid = int(nc["profile_id"])
+        self._attr_name = f"Internet profil {nc.get('name')}"
+
+    @property
+    def _control(self) -> dict[str, Any] | None:
+        return next((c for c in self.data.get("controls") or [] if int(c.get("profile_id", -1)) == self._pid), None)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._control is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        nc = self._control
+        return None if nc is None else nc.get("current_mode") != MODE_DENIED
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        nc = self._control or {}
+        return {
+            "profil_id": self._pid,
+            "appareils": nc.get("hosts") or nc.get("macs"),
+            "mode": nc.get("current_mode"),
+            "mode_planning": nc.get("rule_mode"),
+            "force": nc.get("override"),
+            "prochain_changement": nc.get("next_change"),
+        }
+
+    async def _set(self, value: bool) -> None:
+        nc = self._control or {}
+        await self.coordinator.api.async_set_profile_internet(self._pid, value, nc.get("rule_mode"))
         await self.coordinator.async_request_refresh()
 
     async def async_turn_on(self, **kwargs: Any) -> None:

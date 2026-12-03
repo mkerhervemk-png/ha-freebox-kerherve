@@ -10,7 +10,7 @@ CONF_MACS = "macs"
 
 DEFAULT_HOST = "mafreebox.freebox.fr"
 DEFAULT_PORT = 443
-API_VERSION = "v6"
+API_VERSION = "v8"  # contrôle d'accès par profils (le contrôle parental v6 est refusé : « deprecated »)
 
 # Application distincte de l'intégration Freebox officielle : son jeton et
 # ses droits (contrôle parental) se gèrent à part dans Freebox OS.
