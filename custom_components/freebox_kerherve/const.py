@@ -29,6 +29,7 @@ LINK_TIMEOUT_SECONDS = 120
 # Les filtres créés par l'intégration portent cette description :
 # on les supprime au rétablissement, sans toucher aux règles de Freebox OS.
 FILTER_DESC_PREFIX = "HA Kerherve"
+PROFILE_ICON = "/resources/images/profile/profile_01.png"
 
 MODE_ALLOWED = "allowed"
 MODE_DENIED = "denied"
