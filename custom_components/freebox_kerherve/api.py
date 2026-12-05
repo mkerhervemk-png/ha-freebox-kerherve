@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Awaitable
 
 from freebox_api import Freepybox
+from freebox_api.exceptions import HttpRequestError
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import STORAGE_DIR
@@ -22,6 +23,7 @@ from .const import (
     LINK_TIMEOUT_SECONDS,
     MODE_ALLOWED,
     MODE_DENIED,
+    PROFILE_ICON,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -160,6 +162,28 @@ class FreeboxKerherveApi:
             data = {"override": True, "override_mode": MODE_ALLOWED, "override_until": 0}
         await access.put(f"network_control/{int(profile_id)}", data)
 
+    async def _async_create_profile(self, name: str) -> int:
+        """Crée un profil Freebox et renvoie son id.
+
+        0.3.0 envoyait un champ « url » que Freebox OS refuse (« Impossible d'ajouter
+        un profil : paramètre(s) invalide(s) ») : le couvre-feu ne coupait plus rien.
+        L'icône d'un profil est le champ « icon » ; si la box le refuse aussi, on
+        crée le profil avec son seul nom.
+        """
+        access = self.fbx._access  # noqa: SLF001
+        name = name[:32]
+        last_err: HttpRequestError | None = None
+        for payload in ({"name": name, "icon": PROFILE_ICON}, {"name": name}):
+            try:
+                prof = await access.post("profile/", payload)
+            except HttpRequestError as err:
+                _LOGGER.debug("Freebox Kerherve : profil refusé avec %s (%s)", list(payload), err)
+                last_err = err
+                continue
+            return int(prof["id"])
+        assert last_err is not None
+        raise last_err
+
     async def async_set_internet(self, mac: str, label: str, allowed: bool) -> None:
         """Coupe ou rend l'accès Internet d'un appareil.
 
@@ -180,13 +204,14 @@ class FreeboxKerherveApi:
                 await self.async_set_profile_internet(nc["profile_id"], True, nc.get("rule_mode"))
             return
         if nc is None:
-            prof = await access.post(
-                "profile/",
-                {"name": f"{FILTER_DESC_PREFIX} — {label}"[:40], "url": "/resources/images/profile/profile_01.png"},
-            )
-            pid = int(prof["id"])
+            pid = await self._async_create_profile(f"{FILTER_DESC_PREFIX} - {label}")
             data = {"macs": [mac.upper()], "override": True, "override_mode": MODE_DENIED, "override_until": 0}
-            await access.put(f"network_control/{pid}", data)
+            try:
+                await access.put(f"network_control/{pid}", data)
+            except HttpRequestError:
+                # Pas de profil vide laissé derrière nous si la Freebox refuse la coupure.
+                await self.safe(access.delete(f"profile/{pid}"), "suppression du profil inutilisé")
+                raise
             return
         await self.async_set_profile_internet(nc["profile_id"], False)
 
