@@ -31,3 +31,7 @@ Les entités par appareil se rangent dans l'appareil déjà créé par la Freebo
 
 - Interrupteurs indisponibles avec « Droit contrôle parental manquant » dans le journal : refaire l'étape 6.
 - Appareil absent de la liste : il doit avoir été vu au moins une fois par la Freebox (allumé et connecté).
+
+## Licence
+
+Le code de ce projet est distribué sous la licence [Apache 2.0](LICENSE).

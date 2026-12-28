@@ -1,6 +1,7 @@
 {
   "domain": "freebox_kerherve",
   "name": "Freebox Kerherve",
+  "categories": ["computers_network.routers_network", "presence_location.network_presence", "media_entertainment.tv_streaming"],
   "codeowners": ["@mkerhervemk-png"],
   "config_flow": true,
   "dependencies": [],
