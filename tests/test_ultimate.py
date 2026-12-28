@@ -60,6 +60,17 @@ class ProjectionTests(unittest.TestCase):
                     "url":"SECRET","config":{"private_key":"SECRET"}}]
             self.assertNotIn("SECRET",json.dumps(u.project(key, raw)))
 
+    def test_wifi_planning_legacy_field_and_no_raw_mapping(self):
+        data = {"use_planning": False, "mapping": ["private schedule"], "password":"SECRET"}
+        self.assertEqual(u.project("wifi_planning", data)["rows"], [{"use_planning": False}])
+        self.assertEqual(u.project("wifi_planning", {"enabled": True})["rows"], [{"enabled": True}])
+
+    def test_ethernet_stats_sdk_fields(self):
+        data = {"rx_good_bytes": 1234, "rx_good_packets": 20, "rx_packets_rate": 2,
+                "tx_fcs": 0, "rx_fcs_packets": 1, "secret":"SECRET"}
+        self.assertEqual(u.project("ethernet_stats", data)["rows"],
+                         [{k:v for k,v in data.items() if k != "secret"}])
+
     def test_count_only(self):
         result=u.project("contacts", [{"phone":"SECRET"}]*5)
         self.assertEqual(result["total"],5)

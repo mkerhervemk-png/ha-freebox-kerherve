@@ -20,7 +20,7 @@ const errors = {
   too_many_plans:"Trop de confirmations en attente. Réessaie après une minute.",
 };
 const labels = {
-  id:"Identifiant",name:"Nom",status:"Statut",state:"État",enabled:"Activé",type:"Type",speed:"Vitesse",
+  id:"Identifiant",name:"Nom",status:"Statut",state:"État",enabled:"Activé",use_planning:"Planning actif",type:"Type",speed:"Vitesse",
   link:"Lien",primary_name:"Appareil",active:"Actif",reachable:"Accessible",size:"Taille",modification:"Modifié",
   rx_pct:"Progression",rx_rate:"Réception",tx_rate:"Envoi",io_priority:"Priorité",eta:"Temps restant",
   firmware_version:"Firmware",board_name:"Modèle",box_flavor:"Type",uptime:"Disponibilité",

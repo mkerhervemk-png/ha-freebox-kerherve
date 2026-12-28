@@ -36,7 +36,7 @@ Les entités par appareil se rangent dans l'appareil déjà créé par la Freebo
 
 Le code de ce projet est distribué sous la licence [Apache 2.0](LICENSE).
 
-## Freebox Kerherve Ultimate (0.4.0 candidat)
+## Freebox Kerherve Ultimate (0.4.1)
 
 Un panneau administrateur **Freebox Ultimate** dans la barre latérale Home Assistant
 regroupe les informations locales de 9 grandes rubriques : système, réseau/DHCP,
