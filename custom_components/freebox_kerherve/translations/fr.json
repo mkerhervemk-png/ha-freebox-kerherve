@@ -35,7 +35,9 @@
         "title": "Appareils suivis",
         "data": {
           "macs": "Appareils",
-          "ultimate_manual_writes": "Autoriser les commandes manuelles Ultimate (confirmation et arrêt d’urgence obligatoires)"
+          "ultimate_manual_writes": "Autoriser les commandes manuelles Ultimate (confirmation et arrêt d’urgence obligatoires)",
+          "ultimate_advanced_controls": "Autoriser les commandes avancées manuelles (option Ultimate également requise)",
+          "ultimate_disruptive_controls": "Autoriser les commandes pouvant interrompre un service (confirmation individuelle obligatoire)"
         }
       }
     }
@@ -123,6 +125,9 @@
       },
       "guest_keys": {
         "name": "Clés Wi-Fi invité"
+      },
+      "ultimate_health": {
+        "name": "Diagnostic Ultimate"
       }
     }
   },
