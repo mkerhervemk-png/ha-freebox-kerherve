@@ -64,3 +64,7 @@ Avant installation sur une machine réelle : CI verte, sauvegarde Home Assistant
 - [freebox-api](https://github.com/hacf-fr/freebox-api) : transport de session déjà utilisé par 0.3.1.
 - [HA Custom Panel](https://developers.home-assistant.io/docs/frontend/custom-ui/custom-panel/) ; [WebSocket API](https://developers.home-assistant.io/docs/api/websocket/).
 - [Home Assistant 2025.1.0, panel_custom](https://github.com/home-assistant/core/blob/2025.1.0/homeassistant/components/panel_custom/__init__.py) ; [decorators](https://github.com/home-assistant/core/blob/2025.1.0/homeassistant/components/websocket_api/decorators.py).
+
+## Correctif 0.4.1 — retour de production
+
+Un essai de validation en lecture seule a révélé une variante du format de la planification Wi-Fi : la projection accepte désormais `use_planning`, déjà consommé par l'interrupteur historique, en conservant `enabled`. La projection des compteurs Ethernet accepte en plus les champs documentés `rx_good_bytes`, `rx_good_packets`, `rx_fcs_packets`, `tx_fcs`, etc. Aucune nouvelle commande ni permission. Les autres rubriques non disponibles restent couvertes par un état explicite ; leur compatibilité ne peut pas être déclarée sur ce firmware. Les corrections doivent être vérifiées sur la box après installation.
