@@ -131,7 +131,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
     if(!group||!entry)return;
     const nav=this.$("nav");nav.replaceChildren();
     for(const g of this._catalog.groups){
-      const b=el("button");b.className=g.key===this._group?"active":"";b.append(el("span",groupsIcons[g.key]||"·"),el("div",g.title));
+      const b=el("button");b.className=g.key===this._group?"active":"";const glyph=el("span",groupsIcons[g.key]||"·");glyph.setAttribute("aria-hidden","true");b.setAttribute("aria-label",g.title);b.append(glyph,el("div",g.title));
       b.setAttribute("aria-current",g.key===this._group?"page":"false");
       b.onclick=()=>{this._group=g.key;this._fileStack=[];this.renderGroup();};nav.append(b);
     }
