@@ -34,7 +34,8 @@
       "init": {
         "title": "Tracked devices",
         "data": {
-          "macs": "Devices"
+          "macs": "Devices",
+          "ultimate_manual_writes": "Allow manual Ultimate actions (confirmation and emergency gate required)"
         }
       }
     }

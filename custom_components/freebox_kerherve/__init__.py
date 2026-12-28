@@ -75,6 +75,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _async_register_services(hass)
+    try:
+        from .ultimate_panel import async_setup_ultimate
+
+        await async_setup_ultimate(hass)
+    except Exception:  # Keep the existing entities/services available without the optional panel.
+        _LOGGER.exception("Freebox Ultimate panel unavailable")
     return True
 
 
@@ -86,6 +92,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
         data: FreeboxKerherveData = hass.data[DOMAIN].pop(entry.entry_id)
+        try:
+            from .ultimate_panel import async_unload_ultimate
+
+            async_unload_ultimate(hass, entry.entry_id)
+        except Exception:
+            _LOGGER.exception("Freebox Ultimate panel cleanup failed")
         await data.api.async_close()
         if not hass.data[DOMAIN]:
             for service in (SERVICE_GUEST_WIFI, SERVICE_DOWNLOAD, SERVICE_OPEN_URL, SERVICE_CHANNEL):
