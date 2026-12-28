@@ -15,7 +15,7 @@ from homeassistant.helpers import config_validation as cv
 
 from .api import FreeboxKerherveApi, host_label
 from .const import CONF_MACS, DEFAULT_HOST, DEFAULT_PORT, DOMAIN
-from .ultimate import CONF_ULTIMATE_WRITES
+from .ultimate import CONF_ULTIMATE_ADVANCED, CONF_ULTIMATE_DISRUPTIVE, CONF_ULTIMATE_WRITES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,6 +99,8 @@ class FreeboxKerherveOptionsFlow(OptionsFlow):
                 **self.config_entry.options,
                 CONF_MACS: user_input.get(CONF_MACS, []),
                 CONF_ULTIMATE_WRITES: user_input.get(CONF_ULTIMATE_WRITES, False),
+                CONF_ULTIMATE_ADVANCED: user_input.get(CONF_ULTIMATE_ADVANCED, False),
+                CONF_ULTIMATE_DISRUPTIVE: user_input.get(CONF_ULTIMATE_DISRUPTIVE, False),
             })
         runtime = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
         hosts = (runtime.fast.data or {}).get("hosts", {}) if runtime else {}
@@ -113,6 +115,10 @@ class FreeboxKerherveOptionsFlow(OptionsFlow):
                     vol.Optional(CONF_MACS, default=current): cv.multi_select(choices),
                     vol.Optional(CONF_ULTIMATE_WRITES, default=self.config_entry.options.get(
                         CONF_ULTIMATE_WRITES, False)): bool,
+                    vol.Optional(CONF_ULTIMATE_ADVANCED, default=self.config_entry.options.get(
+                        CONF_ULTIMATE_ADVANCED, False)): bool,
+                    vol.Optional(CONF_ULTIMATE_DISRUPTIVE, default=self.config_entry.options.get(
+                        CONF_ULTIMATE_DISRUPTIVE, False)): bool,
                 }
             ),
         )

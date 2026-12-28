@@ -8,12 +8,14 @@ const el = (tag, text, cls) => {
 };
 const groupsIcons = {overview:"◉",network:"⌘",wifi:"⌁",family:"♧",security:"◇",storage:"▤",downloads:"↓",media:"▷",phone:"☎"};
 const errors = {
+  unsupported:"API non prise en charge par ce modèle/firmware.", api_error:"La Freebox a refusé la lecture ou renvoyé une erreur.", resource_unavailable:"Ressource indisponible.",
+  invalid_argument:"Paramètre invalide.", invalid_path:"Chemin invalide.", identity_changed:"Identité de la ressource non vérifiée.", destination_conflict:"Un élément de même nom existe déjà.", address_conflict:"Adresse déjà utilisée ou réservée.", invalid_lease_ip:"Adresse en dehors de la plage DHCP autorisée.",
   unavailable:"Non disponible sur cette Freebox ou cette version de l’API.",
   timeout:"La Freebox ne répond pas. Réessaie manuellement.",
   forbidden:"Permission refusée par la Freebox.",
   unexpected_format:"Format API non reconnu.",
   entry_unavailable:"Intégration indisponible.", directory_not_listed:"Ce dossier n’est plus disponible. Recharge depuis la racine.", writes_locked:"Commandes verrouillées : vérifie l’option Ultimate et l’arrêt d’urgence ADRIA.",
-  stale_plan:"La tâche a changé depuis la prévisualisation. Aucune commande envoyée.",
+  stale_plan:"La ressource a changé depuis la prévisualisation. Aucune commande envoyée.",
   invalid_or_expired_plan:"Confirmation expirée ou déjà utilisée.",
   task_identity_unknown:"Identité de tâche non vérifiable.", invalid_transition:"Action non disponible dans cet état.",
   no_change:"Cette valeur est déjà appliquée.", task_unavailable:"Tâche introuvable.",
@@ -50,7 +52,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
     super();
     this.attachShadow({mode:"open"});
     this._group="overview"; this._seq=0; this._entry=null; this._catalog=null;
-    this._fileStack=[]; this._busy=false;
+    this._fileStack=[]; this._folders=new Map(); this._busy=false;
     this.shadowRoot.innerHTML = `
       <style>
       :host{display:block;color:var(--primary-text-color,#e4edf7);font:14px/1.5 system-ui,sans-serif;--accent:#12b8ac;--muted:var(--secondary-text-color,#8999ab);--surface:var(--card-background-color,#172433);--border:var(--divider-color,#304052)}
@@ -81,6 +83,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
       .count{font-size:32px;font-weight:750;line-height:1.4;color:var(--accent)}
       a{color:var(--primary-color,#169eaa)}.error{padding:12px;border:1px solid var(--border);border-radius:8px;color:var(--muted)}
       .selector{width:100%;margin-bottom:9px}
+      .schedule{margin:8px 0}.day{display:flex;align-items:center;gap:6px;margin:3px 0}.day>span{width:29px;flex-shrink:0}.slots{display:grid;flex:1;min-width:0;gap:1px;height:13px}.slots span{background:var(--border);min-width:0}.slots .on{background:#10a889}canvas{width:100%;height:auto;max-height:160px}
       @media(max-width:760px){.menu{display:inline-block}header{padding:10px 12px;gap:8px}.brand{font-size:15px}.tools{margin-left:0;width:100%}.tools select{flex:1;min-width:0}.body{display:block}nav{position:static;flex-direction:row;overflow-x:auto;padding:8px;max-width:100%;border-bottom:1px solid var(--border)}nav button{white-space:nowrap;padding:8px;font-size:12px}nav button span{display:none}main{padding:15px 12px 30px}.hero{padding:17px}h1{font-size:22px}}
       </style>
       <div class="shell">
@@ -91,7 +94,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
       </main></div></div>`;
     this.$ = id => this.shadowRoot.getElementById(id);
     this.$("refresh").addEventListener("click",()=>this.loadCatalog());
-    this.$("entry").addEventListener("change",()=>{this._entry=this.$("entry").value;this._fileStack=[];this.renderGroup();});
+    this.$("entry").addEventListener("change",()=>{this._entry=this.$("entry").value;this._fileStack=[];this._folders.clear();this.renderGroup();});
     this.$("menu").addEventListener("click",()=>this.dispatchEvent(new Event("hass-toggle-menu",{bubbles:true,composed:true})));
   }
   set hass(value) {
@@ -116,6 +119,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
       for(const entry of result.entries){const option=el("option",entry.title);option.value=entry.id;this.$("entry").append(option);}
       this._entry=result.entries.some(x=>x.id===previous)?previous:result.entries[0]?.id;
       if(!this._entry){this.notice("Aucune Freebox Kerherve chargée. Configure d’abord l’intégration.");return;}
+      if(previous!==this._entry){this._folders.clear();this._fileStack=[];}
       this.$("entry").value=this._entry;
       if(!result.groups.some(x=>x.key===this._group))this._group=result.groups[0].key;
       this.renderGroup();
@@ -127,7 +131,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
     if(!group||!entry)return;
     const nav=this.$("nav");nav.replaceChildren();
     for(const g of this._catalog.groups){
-      const b=el("button");b.className=g.key===this._group?"active":"";b.append(el("span",groupsIcons[g.key]||"·"),el("div",g.title));
+      const b=el("button");b.className=g.key===this._group?"active":"";const glyph=el("span",groupsIcons[g.key]||"·");glyph.setAttribute("aria-hidden","true");b.setAttribute("aria-label",g.title);b.append(glyph,el("div",g.title));
       b.setAttribute("aria-current",g.key===this._group?"page":"false");
       b.onclick=()=>{this._group=g.key;this._fileStack=[];this.renderGroup();};nav.append(b);
     }
@@ -143,6 +147,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
       head.append(el("h2",section.title));if(section.experimental)head.append(el("span","Selon modèle","badge"));
       card.append(head,content);cards.append(card);contexts.set(section.key,{section,content,offset:0,resourceId:null,rows:[]});
     }
+    if(group.key==="overview")this.overviewExtras(cards,seq,entry);
     for(const ctx of contexts.values()){
       if(seq!==this._seq)return;
       if(ctx.section.resource) {
@@ -159,7 +164,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
       }
       await this.loadSection(ctx,seq,entry);
     }
-    if(seq===this._seq)this.notice("Consultation terminée. Actualise pour obtenir les données les plus récentes.");
+    if(seq===this._seq){const states=[...contexts.values()].map(x=>x.status);const ok=states.filter(x=>x==="ok").length;const unavailable=states.filter(x=>x&&x!=="ok").length;this.notice(ok+" rubriques consultées · "+unavailable+" indisponibles · "+(states.length-ok-unavailable)+" à sélectionner.");}
   }
   async loadSection(ctx,seq,entry) {
     if(seq!==this._seq)return;
@@ -173,14 +178,18 @@ class FreeboxKerherveUltimate extends HTMLElement {
       const data=await this.call("inspect",fields);
       if(seq!==this._seq||ticket!==ctx.request)return;
       content.replaceChildren();
+      ctx.status=data.status;
       if(data.status!=="ok"){content.append(el("div",errors[data.status]||"Rubrique indisponible.","error"));return;}
       ctx.rows=data.rows||[];
       if(key==="files"){
         const crumb=el("div",undefined,"crumb"), up=el("button","← Dossier parent");
         up.disabled=this._fileStack.length===0;up.onclick=()=>{this._fileStack.pop();ctx.offset=0;this.loadSection(ctx,seq,entry);};
-        crumb.append(up,el("span","/"+this._fileStack.map(x=>x.name).join("/"),"muted"));content.append(crumb);
+        const label="/"+this._fileStack.map(x=>x.name).join("/");
+        crumb.append(up,el("span",label,"muted"));content.append(crumb);
+        if(fields.path&&this._folders.size<100)this._folders.set(fields.path,label);
       }
       if(data.count_only){content.append(el("div",String(data.total),"count"),el("div","Éléments • données personnelles non affichées","muted"));return;}
+      const top=this.advancedActions(ctx,seq,entry);if(top.childElementCount)content.append(top);
       if(!data.total){content.append(el("p","Aucun élément.","muted"));return;}
       content.append(el("div",data.total+" élément(s)"+(data.total>80?" • "+(ctx.offset+1)+"–"+Math.min(ctx.offset+80,data.total):""),"summary"));
       for(const row of ctx.rows) {
@@ -188,6 +197,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
         const title=row.name||row.primary_name||row.hostname||row.title;
         if(title)record.append(el("h3",String(title)));
         for(const [k,v] of Object.entries(row)){
+          if(key==="wifi_schedule"&&k==="mapping"){record.append(this.scheduleGrid(row));continue;}
           if(key==="files"&&k==="path" || title&&["name","primary_name","hostname","title"].includes(k))continue;
           const line=el("div",undefined,"line");line.append(el("span",labels[k]||k.replaceAll("_"," "),"muted"),el("span",display(k,v),"value"));record.append(line);
         }
@@ -202,6 +212,7 @@ class FreeboxKerherveUltimate extends HTMLElement {
           for(const [op,label] of choices){const b=el("button",label);b.onclick=()=>this.act(ctx,seq,entry,row.id,op,label);actions.append(b);}
           record.append(actions);
         }
+        const extra=this.advancedActions(ctx,seq,entry,row);if(extra.childElementCount)record.append(extra);
         content.append(record);
       }
       if(ctx.offset||data.next_offset!==null){
@@ -211,6 +222,181 @@ class FreeboxKerherveUltimate extends HTMLElement {
         next.onclick=()=>{ctx.offset=data.next_offset;this.loadSection(ctx,seq,entry);};actions.append(back,next);content.append(actions);
       }
     }catch(e){if(seq===this._seq&&ticket===ctx.request)content.replaceChildren(el("div",errors[e.code]||"Impossible de charger cette rubrique.","error"));}
+  }
+  actionAllowed(op){
+    const meta=this._catalog?.operations?.find(o=>o.key===op);
+    const selected=this._catalog?.entries.find(x=>x.id===this._entry);
+    return meta&&selected?.advanced_allowed&&(!meta.disruptive||selected.disruptive_allowed);
+  }
+  advancedButton(op, args, ctx, seq, entry, container){
+    if(!this.actionAllowed(op))return;
+    const meta=this._catalog.operations.find(x=>x.key===op);
+    const button=el("button",meta.title);button.title=meta.note;
+    button.onclick=()=>this.advancedAct(op,args,ctx,seq,entry);
+    container.append(button);
+  }
+  ask(label,initial=""){
+    const value=window.prompt(label,String(initial??""));
+    if(value===null)throw new Error("cancelled");
+    return value;
+  }
+  numeric(label,initial=""){
+    const text=this.ask(label,initial);
+    if(!/^\d+$/.test(text)||!Number.isSafeInteger(Number(text)))throw new Error("invalid_argument");
+    return Number(text);
+  }
+  choose(label, choices, initial=0){
+    const n=this.numeric(label+"\n"+choices.map((v,i)=>(i+1)+" — "+v).join("\n"),initial+1);
+    if(n<1||n>choices.length)throw new Error("invalid_argument");
+    return n-1;
+  }
+  destination(source){
+    const paths=[...this._folders.entries()].filter(([token])=>token!==source&&token!==this._fileStack.at(-1)?.path).slice(0,40);
+    if(!paths.length)throw new Error("directory_not_listed");
+    return paths[this.choose("Dossier de destination (parmi les dossiers déjà ouverts)",paths.map(x=>x[1]))][0];
+  }
+  advancedActions(ctx,seq,entry,row=null){
+    const actions=el("div",undefined,"actions"),key=ctx.section.key;
+    const btn=(op,args)=>this.advancedButton(op,args,ctx,seq,entry,actions);
+    const ask=(label,initial)=>this.ask(label,initial);
+    const num=(label,initial)=>this.numeric(label,initial);
+    if(row===null){
+      if(key==="dhcp_static")btn("dhcp_reserve",()=>({mac:ask("Adresse MAC de l’appareil"),ip:ask("Adresse IPv4 libre dans la plage DHCP")}));
+      if(key==="profiles")btn("profile_create",()=>({value:ask("Nom du profil")}));
+      if(key==="contact_details")btn("contact_create",()=>({value:ask("Nom du contact")}));
+      if(key==="files"&&this._fileStack.length)btn("mkdir",()=>({parent:this._fileStack.at(-1).path,name:ask("Nom du nouveau dossier")}));
+      return actions;
+    }
+    const id=row.id;
+    if(key==="hosts"&&typeof id==="string"){
+      btn("host_rename",()=>({id,value:ask("Nouveau nom",row.primary_name)}));
+      const types=["workstation","laptop","smartphone","tablet","printer","vg_console","television","nas","ip_camera","ip_phone","freebox_player","freebox_hd","networking_device","multimedia_device","other"];
+      btn("host_type",()=>({id,value:types[this.choose("Type de périphérique",types,Math.max(0,types.indexOf(row.host_type)))]}));
+    }
+    if(key==="dhcp_static"&&typeof row.mac==="string"){
+      btn("dhcp_comment",()=>({id:row.mac,value:ask("Commentaire",row.comment)}));
+      btn("dhcp_ip",()=>({id:row.mac,value:ask("Nouvelle IPv4 réservée",row.ip)}));
+    }
+    if(key==="wifi_ap"&&Number.isSafeInteger(id))btn("wifi_auto",()=>({id}));
+    if(key==="wifi_schedule"){
+      if(typeof row.use_planning==="boolean")btn("wifi_planning",()=>({value:!row.use_planning}));
+      if(Array.isArray(row.mapping)&&Number.isSafeInteger(row.resolution)){
+        const days=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+        const slot=i=>{const m=i*1440/row.resolution;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");};
+        btn("wifi_slot",()=>{
+          const day=this.choose("Jour",days);
+          const start=num("Créneau de début, 0 à "+(row.resolution-1)+" (pas de "+1440/row.resolution+" minutes)",0);
+          const end=num("Créneau de fin exclu, "+(start+1)+" à "+row.resolution,Math.min(row.resolution,start+1));
+          const value=["on","off"][this.choose("État "+slot(start)+"–"+slot(end),["Wi-Fi actif","Wi-Fi inactif"])];
+          return {day,start,end,value};
+        });
+      }
+    }
+    if(key==="network_control"&&Number.isSafeInteger(row.profile_id)){
+      const mode=()=>["allowed","denied","schedule"][this.choose("Accès Internet",["Autoriser","Bloquer","Revenir au planning"])];
+      btn("profile_override",()=>({id:row.profile_id,value:mode()}));
+      btn("profile_temporary",()=>({id:row.profile_id,value:["allowed","denied"][this.choose("Accès temporaire",["Autoriser","Bloquer"])],minutes:num("Durée, 5 à 1440 minutes",30)}));
+      btn("profile_assign",()=>({id:row.profile_id,mac:ask("MAC d’un appareil connu, sans autre profil")}));
+    }
+    if(key==="files"&&this._fileStack.length&&row.path){
+      btn("file_rename",()=>({path:row.path,name:ask("Nouveau nom",row.name)}));
+      if(row.type==="file"){
+        btn("file_copy",()=>({path:row.path,destination:this.destination(row.path)}));
+        btn("file_move",()=>({path:row.path,destination:this.destination(row.path)}));
+      }
+    }
+    if(key==="call_details"&&Number.isSafeInteger(id)&&row.new===true)btn("call_read",()=>({id}));
+    if(key==="contact_details"&&Number.isSafeInteger(id))btn("contact_name",()=>({id,value:ask("Nom affiché",row.display_name)}));
+    if(key==="dmz"&&row.enabled===true)btn("dmz_disable",()=>({}));
+    if(key==="redirections"&&row.enabled===true&&Number.isSafeInteger(id))btn("redir_disable",()=>({id}));
+    if(key==="upnp"&&row.enabled===true)btn("upnp_disable",()=>({}));
+    if(key==="ftp"&&row.allow_anonymous===true)btn("ftp_anonymous_disable",()=>({}));
+    if(key==="system")btn("reboot",()=>({}));
+    return actions;
+  }
+  async advancedAct(op,makeArgs,ctx,seq,entry){
+    if(this._busy||!this.actionAllowed(op)||seq!==this._seq)return;
+    this._busy=true;
+    try{
+      const meta=this._catalog.operations.find(x=>x.key===op),args=makeArgs();
+      const plan=await this.call("advanced_prepare",{entry_id:entry,operation:op,arguments:args});
+      if(seq!==this._seq)return;
+      const preview=meta.title+"\nAvant : "+display("",plan.before)+"\nAprès : "+display("",plan.after)+"\n"+plan.note+"\nConfirmer cette action unique ?";
+      if(!window.confirm(preview)){this.notice("Annulé. Aucune modification envoyée.");return;}
+      if(seq!==this._seq)return;
+      const result=await this.call("advanced_execute",{entry_id:entry,token:plan.token,confirm:true});
+      if(seq!==this._seq)return;
+      const messages={verified:"Modification confirmée par la Freebox.",queued:"Opération en file d’attente. Consulte les opérations fichiers.",issued_unverified:"Redémarrage demandé ; le résultat n’est pas encore vérifié.",pending_verification:"Commande envoyée, état final non confirmé. Ne pas répéter sans vérification.",unknown:"Résultat inconnu. Ne pas répéter sans vérifier l’état."};
+      if(op!=="reboot"&&result.status!=="unknown")await this.loadSection(ctx,seq,entry);
+      if(seq===this._seq)this.notice(messages[result.status]||"Résultat non confirmé.");
+    }catch(e){if(seq===this._seq)this.notice(e.message==="cancelled"?"Annulé. Aucune modification envoyée.":errors[e.code||e.message]||"Action refusée ou résultat indisponible.");}
+    finally{this._busy=false;}
+  }
+  scheduleGrid(row){
+    const grid=el("div",undefined,"schedule");
+    const resolution=row.resolution;
+    if(!Number.isSafeInteger(resolution)||resolution<1||row.mapping.length!==resolution*7)return grid;
+    grid.append(el("p","Créneaux de "+1440/resolution+" min • vert : Wi-Fi actif","muted"));
+    ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].forEach((day,i)=>{
+      const line=el("div",undefined,"day"),slots=el("div",undefined,"slots");line.append(el("span",day,"muted"),slots);
+      slots.style.gridTemplateColumns="repeat("+resolution+",minmax(0,1fr))";
+      for(let j=0;j<resolution;j++){
+        const active=row.mapping[i*resolution+j]==="on",cell=el("span",undefined,active?"on":"off");
+        const mins=j*1440/resolution;
+        cell.title=day+" "+String(Math.floor(mins/60)).padStart(2,"0")+":"+String(mins%60).padStart(2,"0")+" : "+(active?"actif":"inactif");
+        slots.append(cell);
+      }
+      grid.append(line);
+    });
+    return grid;
+  }
+  overviewExtras(cards,seq,entry){
+    const article=(title)=>{
+      const card=el("article"),head=el("div",undefined,"cardhead"),content=el("div",undefined,"content");
+      head.append(el("h2",title));card.append(head,content);cards.append(card);return content;
+    };
+    const stats=article("Historique Freebox"),db=el("select"),hours=el("select"),load=el("button","Afficher");
+    for(const [id,title] of [["net","Internet"],["temp","Températures"],["dsl","xDSL"],["switch","Ethernet"]]){const opt=el("option",title);opt.value=id;db.append(opt);}
+    for(const h of [1,6,24]){const opt=el("option",h+" h");opt.value=h;hours.append(opt);}
+    db.setAttribute("aria-label","Indicateur historique");hours.setAttribute("aria-label","Période historique");
+    const graph=el("div"),buttons=el("div",undefined,"actions");buttons.append(db,hours,load);stats.append(buttons,graph);
+    load.onclick=async()=>{
+      if(seq!==this._seq)return;
+      load.disabled=true;graph.replaceChildren(el("p","Chargement…","muted"));
+      try{
+        const r=await this.call("history",{entry_id:entry,database:db.value,hours:Number(hours.value)});
+        if(seq!==this._seq)return;
+        graph.replaceChildren();
+        if(!r.points?.length){graph.append(el("p","Aucune mesure disponible.","muted"));return;}
+        for(const field of r.fields){
+          const pts=r.points.filter(p=>Number.isFinite(p[field]));if(!pts.length)continue;
+          const values=pts.map(p=>p[field]),lo=Math.min(...values),hi=Math.max(...values);
+          graph.append(el("p",field+" • min "+sizeFmt(lo)+" / max "+sizeFmt(hi)+" (unités API)","muted"));
+          const canvas=el("canvas");canvas.width=500;canvas.height=100;canvas.setAttribute("role","img");canvas.setAttribute("aria-label",field+" : "+pts.length+" mesures");graph.append(canvas);
+          const c=canvas.getContext("2d");if(!c)continue;
+          c.strokeStyle="#12b8ac";c.lineWidth=2;c.beginPath();
+          pts.forEach((p,i)=>{const x=8+(p.time-r.start)*484/Math.max(1,r.end-r.start),y=92-(p[field]-lo)*84/Math.max(1,hi-lo);i===0?c.moveTo(x,y):c.lineTo(x,y);});c.stroke();
+        }
+      }catch(e){if(seq===this._seq)graph.replaceChildren(el("p",errors[e.code]||"Historique indisponible sur ce modèle.","muted"));}
+      finally{load.disabled=false;}
+    };
+    const diag=article("Diagnostic local"),check=el("button","Analyser l’état"),result=el("div");
+    diag.append(check,result);
+    check.onclick=async()=>{
+      if(seq!==this._seq)return;
+      check.disabled=true;result.replaceChildren(el("p","Analyse…","muted"));
+      try{
+        const d=await this.call("diagnostics",{entry_id:entry});if(seq!==this._seq)return;
+        result.replaceChildren(el("p",d.status==="ok"?"Aucun problème détecté par ces contrôles.":"Points à examiner."));
+        const issues={connexion_non_active:"Connexion Internet non active",connexion_non_lisible:"Connexion non lisible",dmz_active:"DMZ active",ftp_anonyme:"FTP anonyme actif",telechargements_en_erreur:"Téléchargements en erreur",donnees_partielles:"Données de diagnostic partielles",donnees_non_actualisees:"Coordinateurs non actualisés"};
+        for(const issue of d.issues||[])result.append(el("p",issues[issue]||issue,"muted"));
+        for(const [key,title] of [["connection","Connexion"],["known_devices","Appareils connus"],["active_devices","Appareils actifs"],["wifi_stations","Stations Wi-Fi"],["manual_actions","Commandes avancées"]]){
+          const line=el("div",undefined,"line");line.append(el("span",title,"muted"),el("span",display(key,d[key]),"value"));result.append(line);
+        }
+        if(d.audit?.length){result.append(el("h3","Dernières commandes locales"));for(const audit of d.audit.slice(-10).reverse())result.append(el("p",new Date(audit.time*1000).toLocaleString("fr-FR")+" • "+audit.operation+" • "+audit.status,"muted"));}
+      }catch(e){if(seq===this._seq)result.replaceChildren(el("p",errors[e.code]||"Diagnostic indisponible.","muted"));}
+      finally{check.disabled=false;}
+    };
   }
   async act(ctx,seq,entry,id,operation,label){
     if(this._busy||this.locked()||seq!==this._seq)return;

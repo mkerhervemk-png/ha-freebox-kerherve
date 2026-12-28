@@ -11,6 +11,7 @@ import base64
 import binascii
 from dataclasses import dataclass
 import math
+import re
 import secrets
 import time
 from typing import Any
@@ -23,6 +24,8 @@ MAX_PLANS = 32
 ROOT = "Lw=="
 EMERGENCY_ENTITY = "input_boolean.adria_core_arret_urgence"
 CONF_ULTIMATE_WRITES = "ultimate_manual_writes"
+CONF_ULTIMATE_ADVANCED = "ultimate_advanced_controls"
+CONF_ULTIMATE_DISRUPTIVE = "ultimate_disruptive_controls"
 
 
 @dataclass(frozen=True)
@@ -51,7 +54,7 @@ READ_SPECS = (
     spec("xdsl", "overview", "Ligne xDSL", "connection/xdsl/", "status protocol modulation uptime up down", experimental=True),
     spec("ftth", "overview", "Fibre optique", "connection/ftth/", "sfp_present sfp_has_power sfp_has_signal link state power_rx power_tx", experimental=True),
     spec("lan", "network", "Réseau local", "lan/config/", "name name_dns name_mdns name_netbios ip mode type"),
-    spec("hosts", "network", "Appareils connus", "lan/browser/pub/", "id primary_name vendor_name active reachable last_time_reachable host_type"),
+    spec("hosts", "network", "Appareils connus", "lan/browser/pub/", "id primary_name primary_name_manual vendor_name active reachable last_activity last_time_reachable host_type persistent l3connectivities"),
     spec("interfaces", "network", "Interfaces LAN", "lan/browser/interfaces/", "name host_count"),
     spec("dhcp", "network", "Configuration DHCP", "dhcp/config/", "enabled gateway netmask ip_range_start ip_range_end sticky_assign always_broadcast"),
     spec("dhcp_static", "network", "Baux réservés", "dhcp/static_lease/", "id mac ip hostname comment"),
@@ -64,11 +67,13 @@ READ_SPECS = (
     spec("wifi_bss", "wifi", "Réseaux Wi-Fi", "wifi/bss/", "id status enabled config ssid"),
     spec("wifi_stations", "wifi", "Stations Wi-Fi", "wifi/ap/{id}/stations/", "id hostname state signal tx_rate rx_rate inactive airtime", resource="wifi_ap"),
     spec("wifi_neighbors", "wifi", "Réseaux voisins (nombre)", "wifi/ap/{id}/neighbors/", count_only=True, resource="wifi_ap"),
+    spec("wifi_usage", "wifi", "Occupation des canaux Wi-Fi", "wifi/ap/{id}/channel_usage/", "band channel noise_level rx_busy_percent", resource="wifi_ap"),
     spec("wifi_planning", "wifi", "Planification Wi-Fi", "wifi/planning/", "use_planning enabled"),
+    spec("wifi_schedule", "wifi", "Calendrier Wi-Fi hebdomadaire", "wifi/planning/", "use_planning resolution mapping"),
     spec("wifi_filters", "wifi", "Filtres MAC (nombre)", "wifi/mac_filter/", count_only=True),
     spec("profiles", "family", "Profils", "profile/", "id name", experimental=True),
-    spec("network_control", "family", "Contrôles par profil", "network_control/", "profile_id current_mode rule_mode override override_mode override_until", experimental=True),
-    spec("redirections", "security", "Redirections de ports", "fw/redir/", "id enabled ip_proto wan_port_start wan_port_end lan_port lan_ip comment"),
+    spec("network_control", "family", "Contrôles par profil", "network_control/", "profile_id profile_name current_mode rule_mode override override_mode override_until next_change resolution macs", experimental=True),
+    spec("redirections", "security", "Redirections de ports", "fw/redir/", "id enabled ip_proto wan_port_start wan_port_end lan_port lan_ip comment hostname src_ip"),
     spec("dmz", "security", "DMZ", "fw/dmz/", "enabled ip"),
     spec("incoming", "security", "Ports entrants", "fw/incoming/", "id name enabled port proto protocol"),
     spec("upnp", "security", "UPnP IGD", "upnpigd/config/", "enabled"),
@@ -84,8 +89,8 @@ READ_SPECS = (
     spec("samba", "storage", "Partage Samba", "netshare/samba/", "file_share_enabled print_share_enabled enabled workgroup logon_enabled"),
     spec("afp", "storage", "Partage AFP", "netshare/afp/", "enabled"),
     spec("ftp", "storage", "Serveur FTP", "ftp/config/", "enabled allow_anonymous allow_anonymous_write allow_remote_access port_ctrl port_data weak_password"),
-    spec("file_tasks", "storage", "Opérations fichiers", "fs/tasks/", "id type state status progress total_bytes current_bytes"),
-    spec("files", "storage", "Explorateur de fichiers", "fs/ls/", "name path type size modification"),
+    spec("file_tasks", "storage", "Opérations fichiers", "fs/tasks/", "id type state status error progress total_bytes total_bytes_done current_bytes curr_bytes curr_bytes_done rate eta nfiles nfiles_done created_ts started_ts done_ts"),
+    spec("files", "storage", "Explorateur de fichiers", "fs/ls/", "name path type size modification mimetype"),
     spec("share_links", "storage", "Liens de partage (sans jetons)", "share_link/", "name expire"),
     spec("uploads", "storage", "Transferts entrants", "upload/", "id upload_name size uploaded status start_date"),
     spec("downloads", "downloads", "File de téléchargements", "downloads/", "id name type status size rx_pct rx_rate tx_rate eta io_priority created_ts"),
@@ -99,8 +104,8 @@ READ_SPECS = (
     spec("download_pieces", "downloads", "Segments (nombre)", "downloads/{id}/pieces", count_only=True, experimental=True, resource="downloads"),
     spec("download_blacklist", "downloads", "Pairs bloqués (nombre)", "downloads/{id}/blacklist", count_only=True, experimental=True, resource="downloads"),
     spec("pvr_config", "media", "Configuration enregistrements", "pvr/config/", "margin_before margin_after", experimental=True),
-    spec("pvr_programmed", "media", "Enregistrements programmés", "pvr/programmed/", "id name subname channel_name start end start_ts end_ts state status enabled conflict error", experimental=True),
-    spec("pvr_finished", "media", "Enregistrements terminés", "pvr/finished/", "id name subname channel_name start end start_ts end_ts size status state error", experimental=True),
+    spec("pvr_programmed", "media", "Enregistrements programmés", "pvr/programmed/", "id name subname channel_name channel_uuid media start end start_ts end_ts state status enabled conflict error margin_before margin_after has_record_gen", experimental=True),
+    spec("pvr_finished", "media", "Enregistrements terminés", "pvr/finished/", "id name subname channel_name start end start_ts end_ts size byte_size status state error", experimental=True),
     spec("pvr_media", "media", "Supports TV", "pvr/media/", "id name label total_bytes free_bytes used_bytes", experimental=True),
     spec("pvr_quota", "media", "Quota TV", "pvr/quota/", "quota_exceeded needed_tresh cur_tresh", experimental=True),
     spec("airmedia", "media", "AirMedia", "airmedia/config/", "enabled"),
@@ -108,6 +113,8 @@ READ_SPECS = (
     spec("upnp_av", "media", "UPnP AV", "upnpav/config/", "enabled"),
     spec("calls", "phone", "Journal d’appels (nombre)", "call/log/", count_only=True),
     spec("contacts", "phone", "Contacts (nombre)", "contact/", count_only=True),
+    spec("call_details", "phone", "Journal détaillé (administrateur)", "call/log/", "id type datetime number name duration new contact_id"),
+    spec("contact_details", "phone", "Répertoire (administrateur)", "contact/", "id display_name first_name last_name company last_update numbers"),
     spec("lcd", "overview", "Écran et éclairage", "lcd/config/", "brightness orientation orientation_forced led_brightness led_enabled"),
 )
 READS = {item.key: item for item in READ_SPECS}
@@ -119,7 +126,10 @@ GROUPS = (
 )
 _NESTED = {
     ("freeplugs", "members"): "id model tx_rate rx_rate eth_port_status eth_speed local has_network",
-    ("wifi_ap", "config"): "band channel channel_width channel_mode enabled",
+    ("wifi_ap", "config"): "band channel primary_channel secondary_channel channel_width channel_mode enabled dfs_enabled",
+    ("wifi_ap", "status"): "state channel_width primary_channel secondary_channel dfs_cac_remaining_time",
+    ("hosts", "l3connectivities"): "af addr active reachable last_activity last_time_reachable",
+    ("contact_details", "numbers"): "id type number is_default",
     ("wifi_bss", "config"): "ssid enabled security",
     ("vpn_client", "stats"): "rate_up rate_down bytes_up bytes_down",
     ("download_config", "feed"): "max_items fetch_interval",
@@ -166,6 +176,15 @@ def _record(key, item, fields):
                 result[field] = file_token(value)
             except ValueError:
                 continue
+        elif key == "network_control" and field == "macs":
+            if isinstance(value,list):
+                result[field] = [v for v in value[:256] if isinstance(v,str) and re.fullmatch(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}",v)]
+        elif key == "wifi_schedule" and field == "mapping":
+            resolution = item.get("resolution")
+            if (type(resolution) is int and 1 <= resolution <= 288 and
+                    1440 % resolution == 0 and isinstance(value, list) and
+                    len(value) == 7 * resolution and all(v in ("on", "off") for v in value)):
+                result[field] = value[:]
         elif nested := _NESTED.get((key, field)):
             if isinstance(value, list):
                 result[field] = [_record("", row, nested.split()) for row in value[:PAGE_SIZE]]
@@ -233,7 +252,56 @@ def project(key, raw, offset=0):
             "next_offset": offset + PAGE_SIZE if offset + PAGE_SIZE < len(rows) else None}
 
 
-async def inspect(access, key: str, offset: int = 0, path: str | None = None, resource_id: int | None = None):
+def classify_error(err):
+    """Never return transport error strings (they can contain credentials)."""
+    if isinstance(err, TimeoutError):
+        return "timeout"
+    if type(err).__name__ == "InsufficientPermissionsError":
+        return "forbidden"
+    if isinstance(err, ValueError):
+        return "unexpected_format"
+    # The SDK embeds APIResponse metadata in HttpRequestError. Extract only a
+    # known error code; avoid storing or returning the original exception.
+    if type(err).__name__ == "HttpRequestError":
+        code = getattr(err, "error_code", None)
+        if not isinstance(code, str):
+            m = re.search(r'"error_code"\s*:\s*"([a-z_]{1,48})"', str(err)[:16384])
+            code = m.group(1) if m else None
+        if code in {"insufficient_rights", "access_denied", "permission_denied", "auth_required"}:
+            return "forbidden"
+        if code in {"noent", "nodev", "invalid_id", "not_supported", "deprecated", "invalid_request"}:
+            return "unsupported"
+        if code in {"disk_unavailable", "path_not_found", "netdown"}:
+            return "resource_unavailable"
+        return "api_error"
+    return "api_error"
+
+
+# Prefer the SDK's tested helpers for routes already used by the legacy integration.
+# No fallback after an authorization failure, and no new login/session.
+async def sdk_read(access, route, sdk=None):
+    if sdk is not None:
+        known = {
+            "wifi/ap/": ("wifi", "get_ap_list", ()),
+            "fw/redir/": ("fw", "get_all_port_forwarding_configuration", ()),
+            "wifi/planning/": ("wifi", "get_wifi_planning", ()),
+            "downloads/stats": ("download", "get_download_stats", ()),
+            "call/log/": ("call", "get_calls_log", ()),
+        }
+        if route in known:
+            group, method, args = known[route]
+            fn = getattr(getattr(sdk, group, None), method, None)
+            if callable(fn):
+                return await fn(*args)
+        match = re.fullmatch(r"wifi/ap/(\d+)/stations/", route)
+        if match:
+            fn = getattr(getattr(sdk, "wifi", None), "get_station_list", None)
+            if callable(fn):
+                return await fn(int(match.group(1)))
+    return await access.get(route)
+
+
+async def inspect(access, key: str, offset: int = 0, path: str | None = None, resource_id: int | None = None, sdk=None):
     """One bounded GET, selected by an allowlist; failures remain local."""
     if key not in READS:
         raise ValueError("unknown_section")
@@ -252,19 +320,12 @@ async def inspect(access, key: str, offset: int = 0, path: str | None = None, re
     if key == "files":
         route += quote(file_token(path if path is not None else ROOT), safe="")
     try:
-        raw = await asyncio.wait_for(access.get(route), REQUEST_TIMEOUT)
+        raw = await asyncio.wait_for(sdk_read(access, route, sdk), REQUEST_TIMEOUT)
         if raw is None:
             return {"status": "unavailable"}
         return {"status": "ok", **project(key, raw, offset)}
-    except TimeoutError:
-        return {"status": "timeout"}
     except Exception as err:
-        # Error messages from the box may contain secrets; never forward them.
-        if type(err).__name__ == "InsufficientPermissionsError":
-            return {"status": "forbidden"}
-        if isinstance(err, ValueError):
-            return {"status": "unexpected_format"}
-        return {"status": "unavailable"}
+        return {"status": classify_error(err)}
 
 
 def writes_allowed(*, enabled: bool, is_admin: bool, emergency_state: str | None):
@@ -315,7 +376,7 @@ class UltimateController:
         now = self._clock()
         self._plans = {k: v for k, v in self._plans.items() if v.expires_at > now}
 
-    async def read(self, access, key, offset=0, path=None, resource_id=None):
+    async def read(self, access, key, offset=0, path=None, resource_id=None, sdk=None):
         # No unbounded requests on the low-powered host or box.
         async with self._lock:
             if key == "files":
@@ -323,13 +384,13 @@ class UltimateController:
                 dirs = self._dirs.setdefault(access, {ROOT})
                 if token not in dirs:
                     raise ValueError("directory_not_listed")
-                result = await inspect(access, key, offset, token, resource_id)
+                result = await inspect(access, key, offset, token, resource_id, sdk)
                 if result["status"] == "ok":
                     for row in result["rows"]:
                         if row.get("type") == "dir" and row.get("path") and len(dirs) < 2048:
                             dirs.add(row["path"])
                 return result
-            return await inspect(access, key, offset, path, resource_id)
+            return await inspect(access, key, offset, path, resource_id, sdk)
 
     @staticmethod
     def _guard(allowed):

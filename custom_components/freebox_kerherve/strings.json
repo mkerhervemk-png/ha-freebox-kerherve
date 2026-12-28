@@ -35,7 +35,9 @@
         "title": "Tracked devices",
         "data": {
           "macs": "Devices",
-          "ultimate_manual_writes": "Allow manual Ultimate actions (confirmation and emergency gate required)"
+          "ultimate_manual_writes": "Allow manual Ultimate actions (confirmation and emergency gate required)",
+          "ultimate_advanced_controls": "Allow manual advanced controls (Ultimate option also required)",
+          "ultimate_disruptive_controls": "Allow potentially disruptive controls (individual confirmation required)"
         }
       }
     }
@@ -123,6 +125,9 @@
       },
       "guest_keys": {
         "name": "Guest Wi-Fi keys"
+      },
+      "ultimate_health": {
+        "name": "Ultimate health"
       }
     }
   },
