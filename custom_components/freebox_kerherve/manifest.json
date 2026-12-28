@@ -3,6 +3,7 @@
   "name": "Freebox Kerherve",
   "after_dependencies": [
     "frontend",
+    "http",
     "panel_custom",
     "websocket_api"
   ],

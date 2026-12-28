@@ -27,7 +27,7 @@ const path=require("node:path");
  await page.getByText("Freebox Pop").waitFor();
 
  await page.getByRole("button",{name:"Téléchargements"}).click();
- await page.getByText("<img src=x onerror=alert(1)>",{exact:true}).waitFor();
+ await page.getByRole("heading",{name:"<img src=x onerror=alert(1)>",exact:true}).waitFor();
  if(await page.locator("freebox-kerherve-ultimate img").count()!==0)throw Error("injected html");
  await page.getByLabel("Choisir une ressource").selectOption("7");
  await page.getByText("test.iso").waitFor();
