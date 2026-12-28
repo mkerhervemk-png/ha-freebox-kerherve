@@ -34,7 +34,8 @@
       "init": {
         "title": "Appareils suivis",
         "data": {
-          "macs": "Appareils"
+          "macs": "Appareils",
+          "ultimate_manual_writes": "Autoriser les commandes manuelles Ultimate (confirmation et arrêt d’urgence obligatoires)"
         }
       }
     }

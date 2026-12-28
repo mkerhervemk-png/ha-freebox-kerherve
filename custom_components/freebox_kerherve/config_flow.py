@@ -15,6 +15,7 @@ from homeassistant.helpers import config_validation as cv
 
 from .api import FreeboxKerherveApi, host_label
 from .const import CONF_MACS, DEFAULT_HOST, DEFAULT_PORT, DOMAIN
+from .ultimate import CONF_ULTIMATE_WRITES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,7 +95,11 @@ class FreeboxKerherveConfigFlow(ConfigFlow, domain=DOMAIN):
 class FreeboxKerherveOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data={CONF_MACS: user_input.get(CONF_MACS, [])})
+            return self.async_create_entry(data={
+                **self.config_entry.options,
+                CONF_MACS: user_input.get(CONF_MACS, []),
+                CONF_ULTIMATE_WRITES: user_input.get(CONF_ULTIMATE_WRITES, False),
+            })
         runtime = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
         hosts = (runtime.fast.data or {}).get("hosts", {}) if runtime else {}
         current = list(self.config_entry.options.get(CONF_MACS, []))
@@ -104,6 +109,10 @@ class FreeboxKerherveOptionsFlow(OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
-                {vol.Optional(CONF_MACS, default=current): cv.multi_select(choices)}
+                {
+                    vol.Optional(CONF_MACS, default=current): cv.multi_select(choices),
+                    vol.Optional(CONF_ULTIMATE_WRITES, default=self.config_entry.options.get(
+                        CONF_ULTIMATE_WRITES, False)): bool,
+                }
             ),
         )
