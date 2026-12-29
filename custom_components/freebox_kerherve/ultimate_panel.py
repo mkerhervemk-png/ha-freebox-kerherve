@@ -245,17 +245,31 @@ async def ws_history(hass, connection, msg):
 @websocket_api.websocket_command({
     vol.Required("type"): f"{_PREFIX}/diagnostics",
     vol.Required("entry_id"): _ENTRY,
+    vol.Optional("include_api_checks", default=False): bool,
 })
 @websocket_api.async_response
 async def ws_diagnostics(hass, connection, msg):
     try:
         entry, runtime = _entry(hass, msg["entry_id"])
+        state = _state(hass)
+        checks = None
+        if msg["include_api_checks"]:
+            def ensure_current():
+                if hass.data.get(DOMAIN, {}).get(entry.entry_id) is not runtime:
+                    raise PlanError("entry_unavailable")
+
+            api = runtime.api.fbx
+            checks = await state["controller"].api_checks(api._access, sdk=api,
+                                                         ensure_current=ensure_current)
+            ensure_current()
         result = diagnostics(runtime.fast.data, runtime.slow.data)
         if not runtime.fast.last_update_success or not runtime.slow.last_update_success:
             result["status"] = "attention"
             result["issues"].append("donnees_non_actualisees")
         result["manual_actions"] = _advanced_allowed(hass, connection, entry, runtime)
-        result["audit"] = _state(hass)["advanced"].recent(entry.entry_id)
+        result["audit"] = state["advanced"].recent(entry.entry_id)
+        if checks is not None:
+            result["api_checks"] = checks
     except PlanError as err:
         _error(connection, msg, str(err))
         return

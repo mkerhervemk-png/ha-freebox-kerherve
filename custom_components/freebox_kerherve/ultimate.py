@@ -118,6 +118,8 @@ READ_SPECS = (
     spec("lcd", "overview", "Écran et éclairage", "lcd/config/", "brightness orientation orientation_forced led_brightness led_enabled"),
 )
 READS = {item.key: item for item in READ_SPECS}
+API_CHECKS = ("wifi_ap", "redirections", "contacts", "disks", "partitions", "files")
+API_CHECK_TIMEOUT = 3
 GROUPS = (
     ("overview", "Vue générale"), ("network", "Réseau & DHCP"),
     ("wifi", "Wi-Fi"), ("family", "Famille"), ("security", "Sécurité & VPN"),
@@ -234,6 +236,7 @@ def project(key, raw, offset=0):
         if not isinstance(raw, list):
             raise ValueError("unexpected_format")
         return {"total": len(rows), "rows": [], "count_only": True, "next_offset": None}
+    filtered = 0
     if key == "files":
         eligible = []
         for row in rows:
@@ -244,12 +247,16 @@ def project(key, raw, offset=0):
             except ValueError:
                 continue
             eligible.append(row)
+        filtered = len(rows) - len(eligible)
         rows = eligible
     page = [_record(key, row, read.fields) for row in rows[offset:offset + PAGE_SIZE]]
     if page and not any(page):
         raise ValueError("unexpected_format")
-    return {"total": len(rows), "rows": page, "count_only": False,
-            "next_offset": offset + PAGE_SIZE if offset + PAGE_SIZE < len(rows) else None}
+    result = {"total": len(rows), "rows": page, "count_only": False,
+              "next_offset": offset + PAGE_SIZE if offset + PAGE_SIZE < len(rows) else None}
+    if key == "files" and filtered:
+        result["filtered"] = filtered
+    return result
 
 
 def classify_error(err):
@@ -301,7 +308,19 @@ async def sdk_read(access, route, sdk=None):
     return await access.get(route)
 
 
-async def inspect(access, key: str, offset: int = 0, path: str | None = None, resource_id: int | None = None, sdk=None):
+async def _inspect_route(access, key, route, offset, sdk, timeout):
+    try:
+        raw = await asyncio.wait_for(sdk_read(access, route, sdk), timeout)
+        if raw is None:
+            status = "no_result" if key in API_CHECKS or key == "contact_details" else "unavailable"
+            return {"status": status}
+        return {"status": "ok", **project(key, raw, offset)}
+    except Exception as err:
+        return {"status": classify_error(err)}
+
+
+async def inspect(access, key: str, offset: int = 0, path: str | None = None,
+                  resource_id: int | None = None, sdk=None, *, timeout=None):
     """One bounded GET, selected by an allowlist; failures remain local."""
     if key not in READS:
         raise ValueError("unknown_section")
@@ -319,13 +338,19 @@ async def inspect(access, key: str, offset: int = 0, path: str | None = None, re
         raise ValueError("unexpected_resource")
     if key == "files":
         route += quote(file_token(path if path is not None else ROOT), safe="")
-    try:
-        raw = await asyncio.wait_for(sdk_read(access, route, sdk), REQUEST_TIMEOUT)
-        if raw is None:
-            return {"status": "unavailable"}
-        return {"status": "ok", **project(key, raw, offset)}
-    except Exception as err:
-        return {"status": classify_error(err)}
+    return await _inspect_route(access, key, route, offset, sdk,
+                                REQUEST_TIMEOUT if timeout is None else timeout)
+
+
+def _api_check_result(title, result):
+    status = result["status"]
+    if status != "ok":
+        return {"title": title, "status": status}
+    total = result["total"]
+    filtered = result.get("filtered", 0)
+    if not total:
+        status = "filtered" if filtered else "empty"
+    return {"title": title, "status": status, "total": total, "filtered": filtered}
 
 
 def writes_allowed(*, enabled: bool, is_admin: bool, emergency_state: str | None):
@@ -391,6 +416,25 @@ class UltimateController:
                             dirs.add(row["path"])
                 return result
             return await inspect(access, key, offset, path, resource_id, sdk)
+
+    async def api_checks(self, access, sdk=None, *, ensure_current=None):
+        """Return statuses and counts without exposing records or recording file paths."""
+        checks = []
+        for key in API_CHECKS:
+            async with self._lock:
+                if ensure_current:
+                    ensure_current()
+                result = await inspect(access, key, sdk=sdk, timeout=API_CHECK_TIMEOUT)
+            checks.append(_api_check_result(READS[key].title, result))
+            if key == "contacts" and result["status"] == "no_result":
+                # Probe the documented pagination, without using this sample as a full list.
+                async with self._lock:
+                    if ensure_current:
+                        ensure_current()
+                    sample = await _inspect_route(access, key, "contact/?start=0&limit=1",
+                                                  0, sdk, API_CHECK_TIMEOUT)
+                checks.append(_api_check_result("Contacts (page de test)", sample))
+        return checks
 
     @staticmethod
     def _guard(allowed):

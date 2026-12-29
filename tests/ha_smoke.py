@@ -24,6 +24,9 @@ except Exception:
     pass
 else:
     raise AssertionError("Disallowed section accepted")
+diagnostic_args = {"id": 1, "type": panel.ws_diagnostics._ws_command, "entry_id": "entry"}
+assert panel.ws_diagnostics._ws_schema(diagnostic_args)["include_api_checks"] is False
+assert panel.ws_diagnostics._ws_schema(diagnostic_args | {"include_api_checks": True})["include_api_checks"] is True
 # Separate opt-ins and ADRIA gates; no real calls.
 from custom_components.freebox_kerherve.ultimate import (
     CONF_ULTIMATE_WRITES, CONF_ULTIMATE_ADVANCED, CONF_ULTIMATE_DISRUPTIVE,

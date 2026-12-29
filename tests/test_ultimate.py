@@ -157,6 +157,68 @@ class ControllerTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.access,"get",denied):
             self.assertEqual(await u.inspect(self.access,"system"),{"status":"forbidden"})
 
+    async def test_api_checks_report_counts_without_records_or_directory_access(self):
+        private_dir = base64.b64encode(b"/Private").decode()
+        self.access.data.update({
+            "fw/redir/": [],
+            "contact/?start=0&limit=1": [{"id": 4, "display_name": "SECRET"}],
+            "storage/disk/": "invalid",
+            "storage/partition/": [{"id": 5, "label": "SECRET"}],
+            "fs/ls/Lw%3D%3D": [
+                {"path": private_dir, "type": "dir", "name": "SECRET"},
+                {"path": private_dir, "type": "dir", "link": True},
+            ],
+        })
+        checks = await self.controller.api_checks(self.access)
+        self.assertEqual([row["status"] for row in checks],
+                         ["no_result", "empty", "no_result", "ok", "unexpected_format", "ok", "ok"])
+        self.assertEqual((checks[3]["total"], checks[-1]["total"], checks[-1]["filtered"]), (1, 1, 1))
+        self.assertEqual(self.access.gets, [
+            "wifi/ap/", "fw/redir/", "contact/", "contact/?start=0&limit=1",
+            "storage/disk/", "storage/partition/", "fs/ls/Lw%3D%3D",
+        ])
+        self.assertNotIn("SECRET", json.dumps(checks))
+        self.assertNotIn(private_dir, json.dumps(checks))
+        self.assertEqual(self.access.puts, [])
+        with self.assertRaisesRegex(ValueError, "directory_not_listed"):
+            await self.controller.read(self.access, "files", path=private_dir)
+
+    async def test_api_checks_do_not_probe_after_denied_contacts(self):
+        class InsufficientPermissionsError(Exception):
+            pass
+
+        get = self.access.get
+
+        async def limited_get(route):
+            if route == "contact/":
+                raise InsufficientPermissionsError("SECRET")
+            return await get(route)
+
+        with patch.object(self.access, "get", limited_get):
+            checks = await self.controller.api_checks(self.access)
+        self.assertEqual(checks[2]["status"], "forbidden")
+        self.assertNotIn("contact/?start=0&limit=1", self.access.gets)
+        self.assertNotIn("SECRET", json.dumps(checks))
+
+    async def test_explorer_distinguishes_filtered_root_from_empty_root(self):
+        self.access.data["fs/ls/Lw%3D%3D"] = [{"path": "invalid", "type": "dir"}]
+        checks = await self.controller.api_checks(self.access)
+        self.assertEqual(checks[-1], {"title": "Explorateur de fichiers", "status": "filtered",
+                                      "total": 0, "filtered": 1})
+
+    async def test_api_checks_continue_after_one_timeout(self):
+        get = self.access.get
+        self.access.data["fw/redir/"] = []
+
+        async def slow_wifi(route):
+            if route == "wifi/ap/":
+                await asyncio.sleep(10)
+            return await get(route)
+
+        with patch.object(u, "API_CHECK_TIMEOUT", 0.1), patch.object(self.access, "get", slow_wifi):
+            checks = await self.controller.api_checks(self.access)
+        self.assertEqual([row["status"] for row in checks[:2]], ["timeout", "empty"])
+
     async def test_preview_no_write_and_verified_once(self):
         plan=await self.prepare()
         self.assertEqual(self.access.puts,[])
