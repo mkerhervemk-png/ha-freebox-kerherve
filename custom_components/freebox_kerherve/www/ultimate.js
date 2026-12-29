@@ -11,6 +11,7 @@ const errors = {
   unsupported:"API non prise en charge par ce modèle/firmware.", api_error:"La Freebox a refusé la lecture ou renvoyé une erreur.", resource_unavailable:"Ressource indisponible.",
   invalid_argument:"Paramètre invalide.", invalid_path:"Chemin invalide.", identity_changed:"Identité de la ressource non vérifiée.", destination_conflict:"Un élément de même nom existe déjà.", address_conflict:"Adresse déjà utilisée ou réservée.", invalid_lease_ip:"Adresse en dehors de la plage DHCP autorisée.",
   unavailable:"Non disponible sur cette Freebox ou cette version de l’API.",
+  no_result:"La lecture API n’a renvoyé aucun résultat.",
   timeout:"La Freebox ne répond pas. Réessaie manuellement.",
   forbidden:"Permission refusée par la Freebox.",
   unexpected_format:"Format API non reconnu.",
@@ -190,7 +191,10 @@ class FreeboxKerherveUltimate extends HTMLElement {
       }
       if(data.count_only){content.append(el("div",String(data.total),"count"),el("div","Éléments • données personnelles non affichées","muted"));return;}
       const top=this.advancedActions(ctx,seq,entry);if(top.childElementCount)content.append(top);
-      if(!data.total){content.append(el("p","Aucun élément.","muted"));return;}
+      if(!data.total){
+        const empty=key==="files"&&data.filtered?"Aucun élément affichable dans ce dossier.":"Aucun élément.";
+        content.append(el("p",empty,"muted"));return;
+      }
       content.append(el("div",data.total+" élément(s)"+(data.total>80?" • "+(ctx.offset+1)+"–"+Math.min(ctx.offset+80,data.total):""),"summary"));
       for(const row of ctx.rows) {
         const record=el("div",undefined,"record");
@@ -396,6 +400,28 @@ class FreeboxKerherveUltimate extends HTMLElement {
         if(d.audit?.length){result.append(el("h3","Dernières commandes locales"));for(const audit of d.audit.slice(-10).reverse())result.append(el("p",new Date(audit.time*1000).toLocaleString("fr-FR")+" • "+audit.operation+" • "+audit.status,"muted"));}
       }catch(e){if(seq===this._seq)result.replaceChildren(el("p",errors[e.code]||"Diagnostic indisponible.","muted"));}
       finally{check.disabled=false;}
+    };
+    const apiCheck=el("button","Vérifier les lectures API"),apiResult=el("div");
+    apiResult.setAttribute("role","status");
+    diag.append(apiCheck,apiResult);
+    apiCheck.onclick=async()=>{
+      if(seq!==this._seq)return;
+      apiCheck.disabled=true;
+      apiResult.replaceChildren(el("p","Vérification des lectures…","muted"));
+      try{
+        const d=await this.call("diagnostics",{entry_id:entry,include_api_checks:true});
+        if(seq!==this._seq)return;
+        const list=el("ul");
+        for(const row of d.api_checks||[]){
+          const status={ok:"Éléments lus",empty:"Liste vide",filtered:"Éléments écartés"}[row.status];
+          let value=status?status+" ("+(row.status==="filtered"?row.filtered:row.total)+")":
+            (errors[row.status]||"Lecture indisponible.");
+          if(row.status==="ok"&&row.filtered)value+=" · Écartés ("+row.filtered+")";
+          list.append(el("li",row.title+" · "+value));
+        }
+        apiResult.replaceChildren(list);
+      }catch(e){if(seq===this._seq)apiResult.replaceChildren(el("p",errors[e.code]||"Vérification indisponible.","muted"));}
+      finally{apiCheck.disabled=false;}
     };
   }
   async act(ctx,seq,entry,id,operation,label){

@@ -51,6 +51,25 @@ d'écriture ne doit pas déclencher un nouvel essai automatique.
 
 ## Vérification et retour arrière
 
+### Diagnostic des lectures dans Ultimate 1.0.1
+
+Dans **Vue générale → Diagnostic local → Vérifier les lectures API**, le
+panneau vérifie à la demande les points d’accès Wi-Fi, les redirections
+manuelles, les contacts, les disques, les partitions et la racine du NAS.
+Il distingue une réponse sans résultat, une liste vide, un refus de permission,
+une réponse au format inattendu et les éléments écartés de l’explorateur.
+Le résultat contient des statuts et des comptes.
+
+Si la lecture du répertoire revient sans résultat, un GET avec une limite
+d’un contact teste la pagination documentée. Cette page de test ne sert pas
+de liste complète. **Analyser l’état** continue à lire les données des
+coordinateurs existants.
+
+L’aperçu de **Canal automatique** indique séparément les canaux principal
+et secondaire. La commande est déjà appliquée si les deux canaux sont à zéro.
+
+### Validation et déploiement
+
 - Tests unitaires et contrat historique, compilation, schémas HA et
   permissions réelles, smoke Chromium (desktop/mobile, rendu texte, annulation).
 - Les jobs HACS et Hassfest restent obligatoires ; aucun échec ignoré.

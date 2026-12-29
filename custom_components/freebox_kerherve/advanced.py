@@ -307,11 +307,17 @@ async def build(access, operation, supplied, seen):
         current = object_value(await get(access, route))
         if current.get("id") != id_:
             raise PlanError("identity_changed")
-        config = object_value(field(current, "config")); before = integer(field(config, "primary_channel"), 0, 999)
-        if before == 0:
+        config = object_value(field(current, "config"))
+        primary = integer(field(config, "primary_channel"), 0, 999)
+        secondary = integer(field(config, "secondary_channel"), 0, 999)
+        if primary == 0 and secondary == 0:
             raise PlanError("no_change")
-        return Mutation(route, "put", {"config": {"primary_channel": 0, "secondary_channel": 0}},
-                        [id_, config.get("band"), before, config.get("secondary_channel")], before, 0, "wifi_auto", id_)
+        return Mutation(
+            route, "put", {"config": {"primary_channel": 0, "secondary_channel": 0}},
+            [id_, config.get("band"), primary, secondary],
+            {"Principal": primary, "Secondaire": secondary},
+            {"Principal": 0, "Secondaire": 0}, "wifi_auto", id_,
+        )
     if operation == "profile_create":
         name = string(a["value"], 32)
         profiles = rows(await get(access,"profile/"))

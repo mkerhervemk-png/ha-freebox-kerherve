@@ -113,6 +113,21 @@ class Mutations(unittest.IsolatedAsyncioTestCase):
         return await self.ctl.prepare(self.access,user_id="u",entry_id="e",operation=op,arguments=CASES[op][0] if args is None else args,allowed=self.allowed,seen=self.seen)
     async def execute(self,plan,user="u",entry="e"):
         return await self.ctl.execute(self.access,token=plan["token"],user_id=user,entry_id=entry,allowed=self.allowed,seen=self.seen)
+
+    async def test_wifi_auto_checks_both_channels_before_requesting_confirmation(self):
+        config = self.access.data["wifi/ap/1"]["config"]
+        config.update(primary_channel=0, secondary_channel=13)
+        plan = await self.prepare("wifi_auto")
+        self.assertEqual(plan["before"], {"Principal": 0, "Secondaire": 13})
+        self.assertEqual(plan["after"], {"Principal": 0, "Secondaire": 0})
+        self.assertEqual(self.access.writes, [])
+        result = await self.execute(plan)
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(self.access.writes, [
+            ("put", "wifi/ap/1", {"config": {"primary_channel": 0, "secondary_channel": 0}})
+        ])
+        with self.assertRaisesRegex(u.PlanError, "no_change"):
+            await self.prepare("wifi_auto")
     async def test_complete_catalog(self):
         self.assertEqual(set(CASES),set(a.OPERATIONS))
         for op,(args,method,route) in CASES.items():
